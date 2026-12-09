@@ -31,9 +31,9 @@
       }
     },
     {
-      "id": "4m",
+      "id": "5m",
       "type": "m",
-      "number": 4,
+      "number": 5,
       "awsService": {
         "id": "batch",
         "displayName": "AWS Batch",
@@ -41,9 +41,9 @@
       }
     },
     {
-      "id": "5m",
+      "id": "4m",
       "type": "m",
-      "number": 5,
+      "number": 4,
       "awsService": {
         "id": "ec2-auto-scaling",
         "displayName": "Amazon EC2 Auto Scaling",
