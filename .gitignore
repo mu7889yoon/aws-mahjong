@@ -37,6 +37,7 @@ terraform/**/terraform.tfstate*
 terraform/**/terraform.tfstate.backup
 output/*.png
 output/*.svg
+/output/denshi/
 
 assets/Icon-package_*
 

@@ -18,6 +18,7 @@
   "scripts": {
     "prepare:upstream": "node scripts/prepare-upstream.cjs",
     "build": "npm run release -w majiang && node scripts/copy-assets.cjs",
+    "tiles:refresh": "node scripts/refresh-tiles.cjs",
     "start": "node scripts/start.cjs",
     "test": "npm test -w @kobalab/majiang-core"
   }
