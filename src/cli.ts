@@ -40,7 +40,7 @@ Options:
   -o, --output <dir>     出力ディレクトリ (default: ${DEFAULT_OUTPUT_DIR}; --denshi: ${DEFAULT_DENSHI_OUTPUT_DIR})
   -f, --format <format>  出力形式: svg, png, gif, svg,png (default: svg)
   -s, --scale <number>   PNG/GIFスケールファクター (default: 2)
-      --denshi           電脳麻将向けGIFを生成 (80x112、34種と裏面)
+      --denshi           電脳麻将向けGIFを生成 (牌面160x224、標準画像の2倍)
   -h, --help             ヘルプを表示
 
 Examples:
@@ -134,7 +134,7 @@ export function parseArgs(args: string[]): CliOptions {
     process.exit(1);
   }
   if (denshi && scaleSpecified) {
-    console.error('\n❌ --denshi は --scale と併用できません（80x112に固定されます）');
+    console.error('\n❌ --denshi は --scale と併用できません（牌面は160x224に固定されます）');
     process.exit(1);
   }
 

@@ -28,7 +28,7 @@ afterEach(async () => {
 });
 
 describe('電脳麻将向けGIF生成', () => {
-  it('34種を牌IDどおりの80x112透過GIFで出力し、裏面を同梱する', async () => {
+  it('34種を牌IDどおりの160x224透過GIFで出力し、裏面を同梱する', async () => {
     const { outputDir, config } = await createFixture();
     const result = await generateAll(config, outputDir, 'gif', { denshi: true });
 
@@ -45,7 +45,7 @@ describe('電脳麻将向けGIF生成', () => {
     expect(filenames).toContain('Majiang-LICENSE.txt');
 
     const face = await fs.readFile(path.join(outputDir, 'm4.gif'));
-    expect(gifDimensions(face)).toEqual({ width: 80, height: 112 });
+    expect(gifDimensions(face)).toEqual({ width: 160, height: 224 });
     const controlExtension = face.indexOf(Buffer.from([0x21, 0xf9, 0x04]));
     expect(controlExtension).toBeGreaterThanOrEqual(0);
     expect(face[controlExtension + 3] & 1).toBe(1);

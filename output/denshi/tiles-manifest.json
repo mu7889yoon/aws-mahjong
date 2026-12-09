@@ -1,0 +1,348 @@
+{
+  "version": "1.0.0",
+  "generatedAt": "2026-12-09T14:14:01.138Z",
+  "tileCount": 34,
+  "tiles": [
+    {
+      "id": "1m",
+      "type": "m",
+      "number": 1,
+      "filePath": "output/denshi/m1.gif",
+      "awsService": {
+        "id": "lambda",
+        "displayName": "AWS Lambda"
+      }
+    },
+    {
+      "id": "2m",
+      "type": "m",
+      "number": 2,
+      "filePath": "output/denshi/m2.gif",
+      "awsService": {
+        "id": "ec2",
+        "displayName": "Amazon EC2"
+      }
+    },
+    {
+      "id": "3m",
+      "type": "m",
+      "number": 3,
+      "filePath": "output/denshi/m3.gif",
+      "awsService": {
+        "id": "ecs",
+        "displayName": "Amazon ECS"
+      }
+    },
+    {
+      "id": "5m",
+      "type": "m",
+      "number": 5,
+      "filePath": "output/denshi/m5.gif",
+      "awsService": {
+        "id": "batch",
+        "displayName": "AWS Batch"
+      }
+    },
+    {
+      "id": "4m",
+      "type": "m",
+      "number": 4,
+      "filePath": "output/denshi/m4.gif",
+      "awsService": {
+        "id": "ec2-auto-scaling",
+        "displayName": "Amazon EC2 Auto Scaling"
+      }
+    },
+    {
+      "id": "6m",
+      "type": "m",
+      "number": 6,
+      "filePath": "output/denshi/m6.gif",
+      "awsService": {
+        "id": "ecr",
+        "displayName": "Amazon ECR"
+      }
+    },
+    {
+      "id": "7m",
+      "type": "m",
+      "number": 7,
+      "filePath": "output/denshi/m7.gif",
+      "awsService": {
+        "id": "step-functions",
+        "displayName": "AWS Step Functions"
+      }
+    },
+    {
+      "id": "8m",
+      "type": "m",
+      "number": 8,
+      "filePath": "output/denshi/m8.gif",
+      "awsService": {
+        "id": "eventbridge",
+        "displayName": "Amazon EventBridge"
+      }
+    },
+    {
+      "id": "9m",
+      "type": "m",
+      "number": 9,
+      "filePath": "output/denshi/m9.gif",
+      "awsService": {
+        "id": "sqs",
+        "displayName": "Amazon SQS"
+      }
+    },
+    {
+      "id": "1p",
+      "type": "p",
+      "number": 1,
+      "filePath": "output/denshi/p1.gif",
+      "awsService": {
+        "id": "direct-connect",
+        "displayName": "AWS Direct Connect"
+      }
+    },
+    {
+      "id": "2p",
+      "type": "p",
+      "number": 2,
+      "filePath": "output/denshi/p2.gif",
+      "awsService": {
+        "id": "api-gateway",
+        "displayName": "Amazon API Gateway"
+      }
+    },
+    {
+      "id": "3p",
+      "type": "p",
+      "number": 3,
+      "filePath": "output/denshi/p3.gif",
+      "awsService": {
+        "id": "elb",
+        "displayName": "Elastic Load Balancing"
+      }
+    },
+    {
+      "id": "4p",
+      "type": "p",
+      "number": 4,
+      "filePath": "output/denshi/p4.gif",
+      "awsService": {
+        "id": "cloudfront",
+        "displayName": "Amazon CloudFront"
+      }
+    },
+    {
+      "id": "5p",
+      "type": "p",
+      "number": 5,
+      "filePath": "output/denshi/p5.gif",
+      "awsService": {
+        "id": "route53",
+        "displayName": "Amazon Route 53"
+      }
+    },
+    {
+      "id": "6p",
+      "type": "p",
+      "number": 6,
+      "filePath": "output/denshi/p6.gif",
+      "awsService": {
+        "id": "cloudformation",
+        "displayName": "AWS CloudFormation"
+      }
+    },
+    {
+      "id": "7p",
+      "type": "p",
+      "number": 7,
+      "filePath": "output/denshi/p7.gif",
+      "awsService": {
+        "id": "codecommit",
+        "displayName": "AWS CodeCommit"
+      }
+    },
+    {
+      "id": "8p",
+      "type": "p",
+      "number": 8,
+      "filePath": "output/denshi/p8.gif",
+      "awsService": {
+        "id": "codebuild",
+        "displayName": "AWS CodeBuild"
+      }
+    },
+    {
+      "id": "9p",
+      "type": "p",
+      "number": 9,
+      "filePath": "output/denshi/p9.gif",
+      "awsService": {
+        "id": "codedeploy",
+        "displayName": "AWS CodeDeploy"
+      }
+    },
+    {
+      "id": "1s",
+      "type": "s",
+      "number": 1,
+      "filePath": "output/denshi/s1.gif",
+      "awsService": {
+        "id": "storagegateway",
+        "displayName": "AWS Storage Gateway"
+      }
+    },
+    {
+      "id": "2s",
+      "type": "s",
+      "number": 2,
+      "filePath": "output/denshi/s2.gif",
+      "awsService": {
+        "id": "efs",
+        "displayName": "Amazon EFS"
+      }
+    },
+    {
+      "id": "3s",
+      "type": "s",
+      "number": 3,
+      "filePath": "output/denshi/s3.gif",
+      "awsService": {
+        "id": "s3",
+        "displayName": "Amazon S3"
+      }
+    },
+    {
+      "id": "4s",
+      "type": "s",
+      "number": 4,
+      "filePath": "output/denshi/s4.gif",
+      "awsService": {
+        "id": "agentcore",
+        "displayName": "Amazon Bedrock AgentCore"
+      }
+    },
+    {
+      "id": "5s",
+      "type": "s",
+      "number": 5,
+      "filePath": "output/denshi/s5.gif",
+      "awsService": {
+        "id": "bedrock",
+        "displayName": "Amazon Bedrock"
+      }
+    },
+    {
+      "id": "6s",
+      "type": "s",
+      "number": 6,
+      "filePath": "output/denshi/s6.gif",
+      "awsService": {
+        "id": "sagemaker",
+        "displayName": "Amazon SageMaker"
+      }
+    },
+    {
+      "id": "7s",
+      "type": "s",
+      "number": 7,
+      "filePath": "output/denshi/s7.gif",
+      "awsService": {
+        "id": "aurora",
+        "displayName": "Amazon Aurora"
+      }
+    },
+    {
+      "id": "8s",
+      "type": "s",
+      "number": 8,
+      "filePath": "output/denshi/s8.gif",
+      "awsService": {
+        "id": "dynamodb",
+        "displayName": "Amazon DynamoDB"
+      }
+    },
+    {
+      "id": "9s",
+      "type": "s",
+      "number": 9,
+      "filePath": "output/denshi/s9.gif",
+      "awsService": {
+        "id": "elasticache",
+        "displayName": "Amazon ElastiCache"
+      }
+    },
+    {
+      "id": "1z",
+      "type": "z",
+      "number": 1,
+      "filePath": "output/denshi/z1.gif",
+      "awsService": {
+        "id": "us-east",
+        "displayName": "us-east"
+      }
+    },
+    {
+      "id": "2z",
+      "type": "z",
+      "number": 2,
+      "filePath": "output/denshi/z2.gif",
+      "awsService": {
+        "id": "af-south",
+        "displayName": "af-south"
+      }
+    },
+    {
+      "id": "3z",
+      "type": "z",
+      "number": 3,
+      "filePath": "output/denshi/z3.gif",
+      "awsService": {
+        "id": "eu-west",
+        "displayName": "eu-west"
+      }
+    },
+    {
+      "id": "4z",
+      "type": "z",
+      "number": 4,
+      "filePath": "output/denshi/z4.gif",
+      "awsService": {
+        "id": "ap-northeast",
+        "displayName": "ap-northeast"
+      }
+    },
+    {
+      "id": "5z",
+      "type": "z",
+      "number": 5,
+      "filePath": "output/denshi/z5.gif",
+      "awsService": {
+        "id": "kiro",
+        "displayName": "Kiro"
+      }
+    },
+    {
+      "id": "6z",
+      "type": "z",
+      "number": 6,
+      "filePath": "output/denshi/z6.gif",
+      "awsService": {
+        "id": "costexplorer",
+        "displayName": "AWS Cost Explorer"
+      }
+    },
+    {
+      "id": "7z",
+      "type": "z",
+      "number": 7,
+      "filePath": "output/denshi/z7.gif",
+      "awsService": {
+        "id": "iam",
+        "displayName": "AWS IAM"
+      }
+    }
+  ],
+  "backImagePath": "output/denshi/pai.gif"
+}
