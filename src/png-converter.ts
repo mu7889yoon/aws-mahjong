@@ -11,7 +11,6 @@
 
 import { Resvg } from '@resvg/resvg-js';
 import { applyPalette, GIFEncoder, quantize } from 'gifenc';
-import type { GifPaletteColor } from 'gifenc';
 import { PngConvertOptions, PngConvertResult } from './types.js';
 import { promises as fs } from 'fs';
 import * as path from 'path';
@@ -114,17 +113,28 @@ export function convertSvgToGif(
     // gifenc expects an exact standalone RGBA view; copying also avoids Buffer
     // backing-store offsets from affecting pixel indexing.
     const rgba = new Uint8Array(rendered.pixels);
-    const palette = quantize(rgba, 256, {
+    // Keep opaque white separate from pale icon colors during GIF quantization.
+    const pixels = new Uint32Array(rgba.buffer);
+    const hasWhite = pixels.includes(0xffffffff);
+    const palette = quantize(rgba, hasWhite ? 255 : 256, {
       format: 'rgba4444',
       oneBitAlpha: 127,
       clearAlpha: true,
       clearAlphaThreshold: 0,
     });
     const transparentIndex = palette.findIndex(color => color.length === 4 && color[3] === 0);
+    const whiteIndex = palette.length;
+    if (hasWhite) palette.push([255, 255, 255, 255]);
     const indexed = applyPalette(rgba, palette, 'rgba4444');
+    if (hasWhite) {
+      // gifenc caches by four-bit channels, so nearly white can share the same palette key.
+      for (let pixel = 0; pixel < pixels.length; pixel++) {
+        if (pixels[pixel] === 0xffffffff) indexed[pixel] = whiteIndex;
+      }
+    }
     const encoder = GIFEncoder();
     encoder.writeFrame(indexed, rendered.width, rendered.height, {
-      palette: palette as GifPaletteColor[],
+      palette,
       transparent: transparentIndex >= 0,
       transparentIndex: Math.max(transparentIndex, 0),
     });
