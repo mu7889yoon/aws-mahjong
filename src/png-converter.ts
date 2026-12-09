@@ -1,3 +1,5 @@
+/// <reference path="./gifenc.d.ts" />
+
 /**
  * AWS麻雀牌 - PNG変換モジュール
  * 
@@ -8,6 +10,8 @@
  */
 
 import { Resvg } from '@resvg/resvg-js';
+import { applyPalette, GIFEncoder, quantize } from 'gifenc';
+import type { GifPaletteColor } from 'gifenc';
 import { PngConvertOptions, PngConvertResult } from './types.js';
 import { promises as fs } from 'fs';
 import * as path from 'path';
@@ -80,6 +84,67 @@ export function convertSvgToPng(
   }
 }
 
+export interface GifConvertResult {
+  success: boolean;
+  buffer?: Buffer;
+  error?: string;
+  width?: number;
+  height?: number;
+}
+
+/**
+ * SVGをGIFへ変換する。通常出力は既存PNG変換と同じ縮尺、電脳麻将向けは
+ * SVGのwidth/heightを使った自然寸法で描画する。
+ */
+export function convertSvgToGif(
+  svgContent: string,
+  options?: PngConvertOptions & { naturalSize?: boolean }
+): GifConvertResult {
+  try {
+    const scale = options?.scale ?? DEFAULT_SCALE;
+    const resvg = options?.naturalSize
+      ? new Resvg(svgContent)
+      : new Resvg(svgContent, {
+          fitTo: {
+            mode: 'width',
+            value: BASE_SVG_WIDTH * scale,
+          },
+        });
+    const rendered = resvg.render();
+    // gifenc expects an exact standalone RGBA view; copying also avoids Buffer
+    // backing-store offsets from affecting pixel indexing.
+    const rgba = new Uint8Array(rendered.pixels);
+    const palette = quantize(rgba, 256, {
+      format: 'rgba4444',
+      oneBitAlpha: 127,
+      clearAlpha: true,
+      clearAlphaThreshold: 0,
+    });
+    const transparentIndex = palette.findIndex(color => color.length === 4 && color[3] === 0);
+    const indexed = applyPalette(rgba, palette, 'rgba4444');
+    const encoder = GIFEncoder();
+    encoder.writeFrame(indexed, rendered.width, rendered.height, {
+      palette: palette as GifPaletteColor[],
+      transparent: transparentIndex >= 0,
+      transparentIndex: Math.max(transparentIndex, 0),
+    });
+    encoder.finish();
+
+    return {
+      success: true,
+      buffer: Buffer.from(encoder.bytes()),
+      width: rendered.width,
+      height: rendered.height,
+    };
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    return {
+      success: false,
+      error: `GIF変換に失敗しました: ${errorMessage}`,
+    };
+  }
+}
+
 // ============================================================================
 // PNGファイル書き込み (PNG File Writing)
 // ============================================================================
@@ -110,5 +175,20 @@ export async function writeTilePng(
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
     throw new Error(`PNGファイルの書き込みに失敗しました: ${filePath} - ${errorMessage}`);
+  }
+}
+
+/** GIFバイナリを出力先へ書き込む */
+export async function writeTileGif(
+  gifBuffer: Buffer,
+  outputDir: string,
+  filename: string
+): Promise<void> {
+  const filePath = path.join(outputDir, filename);
+  try {
+    await fs.writeFile(filePath, gifBuffer);
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    throw new Error(`GIFファイルの書き込みに失敗しました: ${filePath} - ${errorMessage}`);
   }
 }

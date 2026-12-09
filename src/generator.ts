@@ -6,6 +6,7 @@
  */
 
 import { promises as fs } from 'fs';
+import * as path from 'path';
 import {
   TileEntry,
   TileType,
@@ -19,6 +20,7 @@ import {
 import {
   replaceAllPlaceholders,
   LAYOUT_SPECS,
+  createDenshiTileTemplate,
 } from './template';
 
 // ============================================================================
@@ -359,11 +361,31 @@ export function generatePngFilename(entry: TileEntry): string {
   return `${entry.number}${entry.type}.png`;
 }
 
+/** MPSZ IDを電脳麻将の suit-first GIF名へ変換する。 */
+export function generateGifFilename(entry: TileEntry): string {
+  return `${entry.id}.gif`;
+}
+
+/** IDを牌面・ファイル名の正とする電脳麻将向けファイル名。 */
+export function generateDenshiFilename(entry: TileEntry): string {
+  const match = /^([1-9])([mpsz])$/.exec(entry.id);
+  if (!match) throw new Error(`電脳麻将で使えない牌IDです: ${entry.id}`);
+  return `${match[2]}${match[1]}.gif`;
+}
+
+/** 電脳麻将の34種。赤牌はAWSルール設定で枚数0のため含めない。 */
+export const DENSHI_TILE_IDS = ['m', 'p', 's'].flatMap(suit =>
+  Array.from({ length: 9 }, (_, index) => `${index + 1}${suit}`)
+).concat(Array.from({ length: 7 }, (_, index) => `${index + 1}z`));
+
+const DENSHI_BACK_FILENAME = 'pai.gif';
+const DENSHI_BACK_ASSET_PATH = path.resolve(__dirname, '../assets/denshimajan/pai.gif');
+const DENSHI_LICENSE_FILENAME = 'Majiang-LICENSE.txt';
+const DENSHI_LICENSE_ASSET_PATH = path.resolve(__dirname, '../assets/denshimajan/LICENSE.txt');
+
 // ============================================================================
 // ファイル出力処理 (File Output Processing)
 // ============================================================================
-
-import * as path from 'path';
 
 /**
  * 出力ディレクトリを確保（存在しない場合は作成）
@@ -454,7 +476,12 @@ export const MANIFEST_VERSION = '1.0.0';
  * @param format 出力形式（デフォルト: 'svg'）
  * @returns マニフェストエントリ
  */
-export function createManifestEntry(entry: TileEntry, outputDir: string, format: OutputFormat = 'svg'): TileManifestEntry {
+export function createManifestEntry(
+  entry: TileEntry,
+  outputDir: string,
+  format: OutputFormat = 'svg',
+  options?: { denshi?: boolean }
+): TileManifestEntry {
   const svgFilename = generateFilename(entry);
   const pngFilename = generatePngFilename(entry);
 
@@ -471,6 +498,10 @@ export function createManifestEntry(entry: TileEntry, outputDir: string, format:
       // SVG+PNG形式: filePathにSVGパス、pngFilePathにPNGパスを設定
       filePath = path.join(outputDir, svgFilename);
       pngFilePath = path.join(outputDir, pngFilename);
+      break;
+    case 'gif':
+      filePath = path.join(outputDir, options?.denshi ? generateDenshiFilename(entry) : generateGifFilename(entry));
+      pngFilePath = undefined;
       break;
     case 'svg':
     default:
@@ -508,16 +539,27 @@ export function createManifestEntry(entry: TileEntry, outputDir: string, format:
  * @param format 出力形式（デフォルト: 'svg'）
  * @returns 牌マニフェスト
  */
-export function createManifest(config: TileConfig, outputDir: string, format?: OutputFormat): TileManifest {
-  const effectiveFormat: OutputFormat = format ?? 'svg';
-  const tiles = config.tiles.map((entry) => createManifestEntry(entry, outputDir, effectiveFormat));
-  
-  return {
+export function createManifest(
+  config: TileConfig,
+  outputDir: string,
+  format?: OutputFormat,
+  options?: { denshi?: boolean }
+): TileManifest {
+  const effectiveFormat: OutputFormat = options?.denshi ? 'gif' : (format ?? 'svg');
+  const tiles = config.tiles.map((entry) => {
+    const manifestEntry = options?.denshi
+      ? { ...entry, type: entry.id[1] as TileType, number: Number(entry.id[0]) }
+      : entry;
+    return createManifestEntry(manifestEntry, outputDir, effectiveFormat, options);
+  });
+  const manifest: TileManifest = {
     version: MANIFEST_VERSION,
     generatedAt: new Date().toISOString(),
     tileCount: tiles.length,
     tiles: tiles,
   };
+  if (options?.denshi) manifest.backImagePath = path.join(outputDir, DENSHI_BACK_FILENAME);
+  return manifest;
 }
 
 /**
@@ -548,7 +590,7 @@ export async function writeManifest(manifest: TileManifest, outputDir: string): 
 import { validateTileConfig } from './validator';
 import { GenerationResult, GenerationError } from './types';
 import { BASE_TILE_TEMPLATE } from './template';
-import { convertSvgToPng, writeTilePng } from './png-converter';
+import { convertSvgToGif, convertSvgToPng, writeTileGif, writeTilePng } from './png-converter';
 
 /**
  * 指定された形式にSVGが含まれるかどうかを判定
@@ -566,6 +608,10 @@ function includesSvg(format: OutputFormat): boolean {
  */
 function includesPng(format: OutputFormat): boolean {
   return format === 'png' || format === 'svg,png';
+}
+
+function includesGif(format: OutputFormat): boolean {
+  return format === 'gif';
 }
 
 /**
@@ -588,9 +634,9 @@ export async function generateAll(
   config: TileConfig,
   outputDir: string,
   format?: OutputFormat,
-  options?: { scale?: number }
+  options?: { scale?: number; denshi?: boolean }
 ): Promise<GenerationResult> {
-  const effectiveFormat: OutputFormat = format ?? 'svg';
+  const effectiveFormat: OutputFormat = options?.denshi ? 'gif' : (format ?? 'svg');
   const errors: GenerationError[] = [];
   let generated = 0;
   let failed = 0;
@@ -621,6 +667,32 @@ export async function generateAll(
       manifest: emptyManifest,
       format: effectiveFormat,
     };
+  }
+
+  if (options?.denshi) {
+    const tileIds = new Set(config.tiles.map(entry => entry.id));
+    const missingIds = DENSHI_TILE_IDS.filter(id => !tileIds.has(id));
+    const extraIds = [...tileIds].filter(id => !DENSHI_TILE_IDS.includes(id));
+    if (missingIds.length > 0 || extraIds.length > 0) {
+      const emptyManifest: TileManifest = {
+        version: MANIFEST_VERSION,
+        generatedAt: new Date().toISOString(),
+        tileCount: 0,
+        tiles: [],
+      };
+      return {
+        success: false,
+        generated: 0,
+        failed: config.tiles.length,
+        errors: [{
+          tileId: 'config',
+          message: `電脳麻将向けには標準34種の設定が必要です。不足: ${missingIds.join(', ') || 'なし'}。対象外: ${extraIds.join(', ') || 'なし'}`,
+          type: 'unknown',
+        }],
+        manifest: emptyManifest,
+        format: 'gif',
+      };
+    }
   }
 
   // 2. 出力ディレクトリの作成
@@ -654,6 +726,7 @@ export async function generateAll(
     try {
       // アイコンを読み込み（失敗してもSVG生成は続行）
       let iconContent: string | undefined;
+      let iconMissing = false;
       try {
         iconContent = await loadIcon(entry.awsService.iconPath);
       } catch {
@@ -663,10 +736,23 @@ export async function generateAll(
           message: `アイコンファイルが見つかりません: ${entry.awsService.iconPath}`,
           type: 'icon_not_found',
         });
+        iconMissing = true;
+      }
+
+      if (options?.denshi && iconMissing) {
+        failed++;
+        continue;
       }
 
       // SVG文字列を生成（常に実行 - PNG変換にも必要）
-      const svgContent = generateTile(entry, BASE_TILE_TEMPLATE, iconContent);
+      const tileEntry = options?.denshi
+        ? { ...entry, type: entry.id[1] as TileType, number: Number(entry.id[0]) }
+        : entry;
+      const svgContent = generateTile(
+        tileEntry,
+        options?.denshi ? createDenshiTileTemplate() : BASE_TILE_TEMPLATE,
+        iconContent
+      );
 
       // 少なくとも1つの形式が正常に書き込まれたかを追跡
       let tileWrittenSuccessfully = false;
@@ -713,6 +799,28 @@ export async function generateAll(
         }
       }
 
+      if (includesGif(effectiveFormat)) {
+        const gifResult = convertSvgToGif(svgContent, options?.denshi
+          ? { naturalSize: true }
+          : (options?.scale ? { scale: options.scale } : undefined));
+        if (gifResult.success && gifResult.buffer) {
+          try {
+            const gifFilename = options?.denshi ? generateDenshiFilename(entry) : generateGifFilename(entry);
+            await writeTileGif(gifResult.buffer, outputDir, gifFilename);
+            tileWrittenSuccessfully = true;
+          } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : String(error);
+            errors.push({ tileId: entry.id, message: `GIFファイルの書き込みに失敗しました: ${errorMessage}`, type: 'output_error' });
+          }
+        } else {
+          errors.push({
+            tileId: entry.id,
+            message: gifResult.error || 'GIF変換に失敗しました',
+            type: 'gif_conversion_error',
+          });
+        }
+      }
+
       // 少なくとも1つの形式が正常に書き込まれた場合、生成成功とカウント
       if (tileWrittenSuccessfully) {
         generated++;
@@ -730,8 +838,23 @@ export async function generateAll(
     }
   }
 
+  if (options?.denshi) {
+    try {
+      await fs.copyFile(DENSHI_BACK_ASSET_PATH, path.join(outputDir, DENSHI_BACK_FILENAME));
+      await fs.copyFile(DENSHI_LICENSE_ASSET_PATH, path.join(outputDir, DENSHI_LICENSE_FILENAME));
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      errors.push({
+        tileId: '_',
+        message: `電脳麻将の裏面画像をコピーできません: ${errorMessage}`,
+        type: 'output_error',
+      });
+      failed++;
+    }
+  }
+
   // 4. マニフェストを生成して書き込み
-  const manifest = createManifest(config, outputDir, effectiveFormat);
+  const manifest = createManifest(config, outputDir, effectiveFormat, options);
   
   try {
     await writeManifest(manifest, outputDir);

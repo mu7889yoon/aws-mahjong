@@ -20,6 +20,7 @@ const DEFAULT_CONFIG_PATH = './tile-config.json';
 
 /** デフォルトの出力ディレクトリ */
 const DEFAULT_OUTPUT_DIR = './output';
+const DEFAULT_DENSHI_OUTPUT_DIR = './output/denshi';
 
 // ============================================================================
 // ヘルプ表示 (Help Display)
@@ -30,21 +31,24 @@ const DEFAULT_OUTPUT_DIR = './output';
  */
 export function printHelp(): void {
   console.log(`
-AWS麻雀牌 SVG/PNG生成ツール
+AWS麻雀牌 SVG/PNG/GIF生成ツール
 
 Usage: npx ts-node src/cli.ts [options]
 
 Options:
   -c, --config <path>    設定ファイルのパス (default: ${DEFAULT_CONFIG_PATH})
-  -o, --output <dir>     出力ディレクトリ (default: ${DEFAULT_OUTPUT_DIR})
-  -f, --format <format>  出力形式: svg, png, svg,png (default: svg)
-  -s, --scale <number>   PNGスケールファクター (default: 2)
+  -o, --output <dir>     出力ディレクトリ (default: ${DEFAULT_OUTPUT_DIR}; --denshi: ${DEFAULT_DENSHI_OUTPUT_DIR})
+  -f, --format <format>  出力形式: svg, png, gif, svg,png (default: svg)
+  -s, --scale <number>   PNG/GIFスケールファクター (default: 2)
+      --denshi           電脳麻将向けGIFを生成 (80x112、34種と裏面)
   -h, --help             ヘルプを表示
 
 Examples:
   npx ts-node src/cli.ts
   npx ts-node src/cli.ts --format png
   npx ts-node src/cli.ts --format png --scale 4
+  npx ts-node src/cli.ts --denshi
+  npx ts-node src/cli.ts --denshi --output ./custom-denshi-output
   npx ts-node src/cli.ts --format svg,png --output ./tiles
   npx ts-node src/cli.ts -c tile-config.json -o output -f png -s 4
 `);
@@ -60,6 +64,7 @@ export interface CliOptions {
   showHelp: boolean;
   format: OutputFormat;
   scale?: number;
+  denshi: boolean;
 }
 
 /**
@@ -74,6 +79,10 @@ export function parseArgs(args: string[]): CliOptions {
   let showHelp = false;
   let format: OutputFormat = 'svg';
   let scale: number | undefined;
+  let denshi = false;
+  let outputDirSpecified = false;
+  let formatSpecified = false;
+  let scaleSpecified = false;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -87,6 +96,7 @@ export function parseArgs(args: string[]): CliOptions {
       const nextArg = args[++i];
       if (nextArg) {
         outputDir = nextArg;
+        outputDirSpecified = true;
       }
     } else if (arg === '--format' || arg === '-f') {
       const nextArg = args[++i];
@@ -98,6 +108,7 @@ export function parseArgs(args: string[]): CliOptions {
           process.exit(1);
         }
         format = parsed;
+        formatSpecified = true;
       }
     } else if (arg === '--help' || arg === '-h') {
       showHelp = true;
@@ -111,11 +122,26 @@ export function parseArgs(args: string[]): CliOptions {
           process.exit(1);
         }
         scale = parsed;
+        scaleSpecified = true;
       }
+    } else if (arg === '--denshi') {
+      denshi = true;
     }
   }
 
-  return { configPath, outputDir, showHelp, format, scale };
+  if (denshi && formatSpecified) {
+    console.error('\n❌ --denshi は --format と併用できません（GIF形式に固定されます）');
+    process.exit(1);
+  }
+  if (denshi && scaleSpecified) {
+    console.error('\n❌ --denshi は --scale と併用できません（80x112に固定されます）');
+    process.exit(1);
+  }
+
+  if (denshi) format = 'gif';
+  if (denshi && !outputDirSpecified) outputDir = DEFAULT_DENSHI_OUTPUT_DIR;
+
+  return { configPath, outputDir, showHelp, format, scale, denshi };
 }
 
 // ============================================================================
@@ -176,6 +202,9 @@ function printResult(result: Awaited<ReturnType<typeof generateAll>>, outputDir:
   console.log(`📊 生成数: ${result.generated} 牌`);
   console.log(`❌ 失敗数: ${result.failed} 牌`);
   console.log(`📋 マニフェスト: ${path.join(outputDir, 'tiles-manifest.json')}`);
+  if (result.manifest.backImagePath) {
+    console.log(`🀄 裏面画像: ${result.manifest.backImagePath}`);
+  }
 
   if (result.errors.length > 0) {
     console.log('\n--- エラー詳細 ---');
@@ -238,7 +267,10 @@ async function main(): Promise<void> {
 
     // 3. 牌画像を生成
     console.log(`⏳ 牌画像を生成中... (形式: ${options.format})`);
-    const result = await generateAll(config, options.outputDir, options.format, options.scale ? { scale: options.scale } : undefined);
+    const generationOptions = options.denshi || options.scale
+      ? { denshi: options.denshi, scale: options.scale }
+      : undefined;
+    const result = await generateAll(config, options.outputDir, options.format, generationOptions);
 
     // 4. 結果を表示
     printResult(result, options.outputDir);
