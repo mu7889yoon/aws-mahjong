@@ -154,9 +154,6 @@ export function createDenshiTileTemplate(): string {
   const sizedTemplate = BASE_TILE_TEMPLATE.replace(
     'width="17mm" height="24mm"',
     `width="${DENSHI_TILE_SIZE.width}" height="${DENSHI_TILE_SIZE.height}"`
-  ).replace(
-    'id="service-name-placeholder"',
-    'id="service-name-placeholder" textLength="60" lengthAdjust="spacingAndGlyphs"'
   );
   return sizedTemplate.replace(
     /(<svg[^>]*>)/,
