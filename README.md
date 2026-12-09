@@ -17,8 +17,18 @@ npm run generate
 
 ```bash
 npm run generate -- --format png
+npm run generate -- --format gif
 npm run generate -- --format svg,png --scale 4
 ```
+
+電脳麻将の固定画像に合わせた牌画像一式は `--denshi` で生成します。牌面34種と裏面を80×112 GIFで `./output/denshi/` に出力します。出力先を変える場合は `--output` を指定してください。牌面には `tile-config.json` とAWS Architecture Iconsが必要です。裏面は固定した電脳麻将の画像を使い、MITライセンスも出力先へコピーします。
+
+```bash
+npm run generate -- --denshi
+npm run generate -- --denshi --output ./game-assets
+```
+
+`--denshi` はGIF形式と寸法を固定するため、`--format`・`--scale` と併用できません。一般的なGIF出力には `--format gif` を使えます。
 
 生成したPNGを印刷用PDFに並べるには、次を実行します。
 
