@@ -16,7 +16,7 @@ npm start
 
 - `npm test` はAWS麻雀の役・点数・局進行に加え、電脳麻将の既存テストも実行します。
 - [公開ルール v2.0.1](https://mu7889yoon.github.io/aws-mahjong/v2.0.1/) に従います。役一覧は [公開ルールと同じJSON](../site/src/content/versions/v2.0.1/yaku.json) を `npm run prepare:upstream` でコアに同梱します。公開仕様に記載のないフリテンや特殊カンの入力方法は、[現行版の実装](https://github.com/mu7889yoon/riichi_advanced/tree/aws-mahjong) を参照しています。0点和了の際は積み棒による加点を行わず、供託は次の和了へ持ち越します。
-- この段階では電脳麻将の牌画像を使います。AWS牌の生成と画面への組み込みは後続のPRで扱います。
+- ビルドは [`output/denshi/`](../output/denshi/) の牌面34種（160×224px）と裏面、MITライセンスを配布物に同梱します。牌面を更新する場合は、[ルートのREADME](../README.md)の `--denshi` コマンドを使って同じディレクトリを更新します。
 
 ### 固定牌山で4席を確認する
 
