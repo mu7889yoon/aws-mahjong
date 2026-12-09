@@ -361,9 +361,9 @@ export function generatePngFilename(entry: TileEntry): string {
   return `${entry.number}${entry.type}.png`;
 }
 
-/** MPSZ IDを電脳麻将の suit-first GIF名へ変換する。 */
+/** 既存のSVG/PNG出力と同じ番号・種類からGIF名を生成する。 */
 export function generateGifFilename(entry: TileEntry): string {
-  return `${entry.id}.gif`;
+  return `${entry.number}${entry.type}.gif`;
 }
 
 /** IDを牌面・ファイル名の正とする電脳麻将向けファイル名。 */
