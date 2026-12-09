@@ -1,0 +1,67 @@
+name: Phase 4 Portal
+
+on:
+  pull_request:
+    branches: [main, codex/replace]
+    paths:
+      - 'portal/**'
+      - 'scripts/phase4-static-release.sh'
+      - '.github/workflows/phase4-portal.yaml'
+      - 'terraform/phase4/**'
+  push:
+    branches: [main, codex/replace]
+  workflow_dispatch:
+    inputs:
+      restore_release:
+        description: Restore this full Git SHA from the portal release bucket
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.event_name != 'push' || github.event.head_commit.message == 'Deploy Phase 4 portal'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: site/.node-version
+      - uses: hashicorp/setup-terraform@v3
+      - run: node --check portal/rooms.js && bash -n scripts/phase4-static-release.sh
+      - run: terraform fmt -check -recursive terraform/phase4
+      - run: |
+          for directory in terraform/phase4 terraform/phase4/bootstrap terraform/phase4/identity; do
+            terraform -chdir="$directory" init -backend=false -input=false
+            terraform -chdir="$directory" validate
+          done
+
+  deploy:
+    if: >-
+      (github.ref == 'refs/heads/codex/replace' || github.ref == 'refs/heads/main')
+      && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Deploy Phase 4 portal')
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: phase4-portal
+    concurrency:
+      group: phase4-portal
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ap-northeast-1
+      - name: Publish portal
+        env:
+          RESTORE_RELEASE: ${{ inputs.restore_release }}
+        run: bash scripts/phase4-static-release.sh portal portal "$RESTORE_RELEASE"

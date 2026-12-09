@@ -35,10 +35,12 @@ function prepare() {
             execFileSync('tar', ['-xf', '-', '-C', output], { input: archive });
         }
 
-        const patch = path.join(game, 'patches', 'aws-mahjong.patch');
         const prefix = '--directory=' + path.relative(root, staging);
-        git(root, ['apply', '--check', prefix, patch]);
-        git(root, ['apply', prefix, patch]);
+        for (const name of ['aws-mahjong.patch', 'phase4.patch']) {
+            const patch = path.join(game, 'patches', name);
+            git(root, ['apply', '--check', prefix, patch]);
+            git(root, ['apply', prefix, patch]);
+        }
         cpSync(path.join(game, 'overlay'), staging, { recursive: true });
         const catalog = path.join(root, 'site', 'src', 'content', 'versions', 'v2.0.1', 'yaku.json');
         cpSync(catalog, path.join(staging, 'core', 'lib', 'aws', 'yaku.json'));
