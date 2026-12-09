@@ -6,6 +6,7 @@ async page => {
     const seats = [];
     const timeout = 10000;
     const errors = [];
+    const board = '#board > .board';
 
     function assert(condition, message) {
         if (!condition) throw new Error(message);
@@ -60,6 +61,111 @@ async page => {
         }
     }
 
+    async function checkTiles(tiles) {
+        await tiles.first().waitFor({ timeout });
+        await tiles.evaluateAll(async imgs => {
+            for (const img of imgs) {
+                await img.decode();
+                const tile = img.dataset.pai;
+                const file = tile === '_' ? 'pai' : tile;
+                const scale = tile === '_' || /^[mps]0$/.test(tile) ? 1 : 2;
+                if (!img.src.endsWith('/img/' + file + '.gif')
+                    || img.naturalWidth !== 80 * scale || img.naturalHeight !== 112 * scale) {
+                    throw new Error('Wrong image for ' + tile + ': ' + img.src);
+                }
+            }
+        });
+    }
+
+    async function checkMeld(tab, label, expected, rotated) {
+        const meld = tab.locator(`${board} > .shoupai .fulou .mianzi[aria-label="${label}"]`);
+        await meld.waitFor({ timeout });
+        const ids = await meld.locator('.pai').evaluateAll(images => images.map(img => img.dataset.pai));
+        assert(ids.sort().join(',') === expected, `Wrong tiles for ${label}: ${ids}`);
+        await checkTiles(meld.locator('.pai'));
+        if (rotated) {
+            assert(await meld.locator('.rotate .pai').getAttribute('data-pai') === rotated,
+                `Wrong sideways tile for ${label}`);
+            const transform = await meld.locator('.rotate').evaluate(node => getComputedStyle(node).transform);
+            assert(transform !== 'none', `No rotation applied for ${label}`);
+        }
+    }
+
+    async function checkReplay(tab, record) {
+        // Observe the real viewer opened from the saved game.
+        await tab.evaluate(() => {
+            const start = Majiang.UI.Paipu.prototype.start;
+            Majiang.UI.Paipu.prototype.start = function (...args) {
+                window.phase3Viewer = this;
+                return start.apply(this, args);
+            };
+        });
+        await tab.locator('#file .replay:visible').first().click({ timeout });
+        await tab.keyboard.press('ArrowDown'); // Deal East 1.
+        await tab.keyboard.press('i');
+        assert(await tab.evaluate(() => phase3Viewer._analyzer._rule.awsMahjong) === '2.0.1',
+            'Replay analyzer did not load the saved AWS rule');
+        const runs = [
+            { round: 0, event: 'gang', label: 'CI/CDカン', expected: 'p6,p7,p8,p9',
+                observed: 'p6,p7,p8,p9' },
+            { round: 1, event: 'fulou', label: 'Webアプリケーション カン', expected: 'm2,p3,s7,s9',
+                observed: 'm2,p3,s7', rotated: 's9' },
+        ];
+        for (const run of runs) {
+            const index = record.log[run.round].findIndex(entry => entry[run.event]?.m.startsWith('@'));
+            assert(index > 0, `Missing ${run.label} in saved record`);
+            const deltas = await tab.evaluate(({ run, index }) => {
+                const viewer = phase3Viewer;
+                const tiles = run.expected.split(',');
+                function count(viewpoint) {
+                    viewer.viewpoint(viewpoint);
+                    viewer.seek(run.round, index - 1);
+                    const read = () => tiles.map(([s, n]) => viewer._analyzer._suanpai._paishu[s][n]);
+                    const before = read();
+                    // Play through both the call announcement and the tile reveal.
+                    viewer.next();
+                    const speaker = document.querySelector('#board .board .say:not(.hide)');
+                    if (!speaker?.textContent.includes('カン')) throw new Error('Expected a kan announcement');
+                    viewer.next();
+                    return before.map((num, i) => num - read()[i]);
+                }
+                const caller = (viewer._paipu.qijia + run.round
+                    + viewer._paipu.log[run.round][index][run.event].l) % 4;
+                return { other: count((caller + 1) % 4), own: count(caller) };
+            }, { run, index });
+            const expected = run.expected.split(',').map(tile => Number(run.observed.split(',').includes(tile)));
+            assert(deltas.other.join(',') === expected.join(',') && deltas.own.every(num => num === 0),
+                `Wrong visible tile counts for ${run.label}: ${JSON.stringify(deltas)}`);
+            await checkMeld(tab, run.label, run.expected, run.rotated);
+        }
+    }
+
+    async function checkLegacyReplay(tab) {
+        const record = await tab.evaluate(() => {
+            const players = Array.from({ length: 4 }, () => ({ action() {} }));
+            const game = new Majiang.Game(players, null, Majiang.rule(), '標準ルールの牌譜');
+            game._sync = true;
+            game.kaiju(0);
+            game.qipai();
+            game.zimo();
+            return game._paipu;
+        });
+        assert(!record.rule, 'Expected an upstream record without a rule field');
+        const legacy = await tab.context().newPage();
+        legacy.on('pageerror', error => errors.push('legacy replay: ' + error.message));
+        await legacy.addInitScript(record => {
+            localStorage.setItem('Majiang.paipu', JSON.stringify([record]));
+        }, record);
+        await legacy.goto(new URL('/paipu.html', url).href);
+        await legacy.locator('#file .replay:visible').first().click({ timeout });
+        await legacy.keyboard.press('ArrowDown'); // Deal.
+        await legacy.keyboard.press('i');
+        await legacy.locator('#board > .analyzer .shoupai .row').first().waitFor({ timeout });
+        await legacy.keyboard.press('ArrowDown'); // First draw.
+        await legacy.locator(`${board} > .shoupai .zimo .pai:visible`).first().waitFor({ timeout });
+        await legacy.close();
+    }
+
     try {
         for (let seat = 0; seat < 4; seat++) {
             const context = await browser.newContext({ viewport: { width: 1024, height: 800 } });
@@ -103,18 +209,29 @@ async page => {
             const initialDealer = starters[0].qijia ?? 0;
             const dealer = starters.findIndex(data => data.id === (initialDealer + round) % 4);
             const south = starters.findIndex(data => data.id === (initialDealer + round + 1) % 4);
+            const winner = round === 1 ? south : dealer;
             if (round === 0) {
+                await checkTiles(seats[dealer].tab.locator(`${board} > .shoupai.main .bingpai .pai`));
+                await checkTiles(seats[dealer].tab.locator(`${board} > .score .shan .pai`));
                 await click(dealer, '#board .player-button .gang');
                 await Promise.all(seats.map(async ({ tab }, seat) => {
                     await firstEvent(seat, 'gang', data => data.m.startsWith('@') && /p6/.test(data.m));
-                    const meld = tab.locator('#board > .board > .shoupai .fulou .mianzi[aria-label="CI/CDカン"]');
-                    await meld.waitFor({ timeout });
-                    const tiles = await meld.locator('.pai:visible').all();
-                    const ids = await Promise.all(tiles.map(tile => tile.getAttribute('data-pai')));
-                    assert(ids.sort().join(',') === 'p6,p7,p8,p9',
-                        `Seat ${seat + 1} did not display all four CI/CD kan tiles: ${ids}`);
+                    await checkMeld(tab, 'CI/CDカン', 'p6,p7,p8,p9');
                 }));
                 await click(dealer, '#board .player-button .zimo');
+            }
+            else if (round === 1) {
+                await discardDraw(dealer, 's9');
+                await checkTiles(seats[dealer].tab.locator(`${board} > .he.main .pai[data-pai="s9"]`));
+                await click(south, '#board .player-button .gang');
+                await Promise.all(seats.map(async ({ tab }, seat) => {
+                    await firstEvent(seat, 'fulou', data => /^@.*s9[-+=]$/.test(data.m));
+                    await firstEvent(seat, 'gangzimo', data => data.l === 1);
+                    await checkMeld(tab, 'Webアプリケーション カン', 'm2,p3,s7,s9', 's9');
+                }));
+                const draw = await firstEvent(south, 'gangzimo', data => data.l === 1);
+                assert(draw.p === 'm1', 'The kan caller did not receive the expected replacement tile');
+                await click(south, '#board .player-button .zimo');
             }
             else {
                 await discardDraw(dealer, 'z3');
@@ -125,10 +242,11 @@ async page => {
                 await click(dealer, '#board .player-button .rong');
             }
 
-            const dealerPage = seats[dealer].tab;
-            const result = dealerPage.locator('#board .hule-dialog .hupai');
-            await result.getByText(round === 0 ? 'CI/CDカン' : 'サーバレスAPI', { exact: true })
+            const result = seats[winner].tab.locator('#board .hule-dialog .hupai');
+            const expectedYaku = ['CI/CDカン', 'Webアプリケーション カン'][round] || 'サーバレスAPI';
+            await result.getByText(expectedYaku, { exact: true })
                 .waitFor({ timeout });
+            await checkTiles(seats[winner].tab.locator(`${board} .hule-dialog .shoupai .pai`));
             const resultText = await result.locator('.r_defen .defen').textContent();
             assert(resultText.includes('点') && !resultText.includes('符'), `Unexpected score: ${resultText}`);
             results.push(resultText.trim());
@@ -147,6 +265,8 @@ async page => {
         }));
         const end = await Promise.all(seats.map((_, seat) => firstEvent(seat, 'end')));
         assert(end.every(result => result.log.length === 4), 'A browser seat did not receive the final log');
+        await checkReplay(host, completed[0]);
+        await checkLegacyReplay(host);
         assert(errors.length === 0, errors.join('\n'));
         return { browserSeats: 4, rounds: completed[0].log.length, results, finalPoints: completed[0].defen };
     }
