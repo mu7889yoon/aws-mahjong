@@ -292,5 +292,12 @@ suite('AWS Mahjong: fixed wall game', () => {
         assert.deepEqual(game._paipu.log.map(round => round[0].qipai.jushu), [0, 1, 2, 3]);
         assert.deepEqual(game.model.defen, [25000, 25000, 25000, 25000]);
         assert.deepEqual(game.seat(0)._paipu.rank, [1, 2, 3, 4]);
+
+        const paipu = JSON.parse(JSON.stringify(game.seat(0)._paipu));
+        assert.deepEqual(paipu.rule, AWS_RULE);
+        const replay = new Majiang.Board(paipu);
+        replay.qipai(paipu.log[0][0].qipai);
+        assert.equal(Majiang.Util.xiangting(replay.shoupai[0]), 0);
+        assert.deepEqual(Majiang.Util.tingpai(replay.shoupai[0]), ['s8']);
     });
 });

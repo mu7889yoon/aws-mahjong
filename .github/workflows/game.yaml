@@ -7,6 +7,8 @@ on:
       - '.gitmodules'
       - 'game/**'
       - '.github/workflows/game.yaml'
+      - 'site/.node-version'
+      - 'site/src/content/versions/v2.0.1/yaku.json'
 
 permissions:
   contents: read

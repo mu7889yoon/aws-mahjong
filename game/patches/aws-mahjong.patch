@@ -57,7 +57,7 @@ index 4ffb076..f703bce 100644
 
      last() {
 diff --git a/core/lib/game.js b/core/lib/game.js
-index 1a80350..c8eff67 100644
+index 1a80350..61c0000 100644
 --- a/core/lib/game.js
 +++ b/core/lib/game.js
 @@ -3,6 +3,9 @@
@@ -79,7 +79,17 @@ index 1a80350..c8eff67 100644
 
          this._model = {
              title:      title || '電脳麻将\n' + new Date().toLocaleString(),
-@@ -218,7 +221,7 @@ module.exports = class Game {
+@@ -190,6 +193,9 @@ module.exports = class Game {
+             point:  [],
+             rank:   []
+         };
++        if (AWS.enabled(this._rule)) {
++            this._paipu.rule = JSON.parse(JSON.stringify(this._rule));
++        }
+
+         let msg = [];
+         for (let id = 0; id < 4; id++) {
+@@ -218,7 +224,7 @@ module.exports = class Game {
              for (let i = 0; i < 13; i++) {
                  qipai.push(model.shan.zimo());
              }
@@ -88,7 +98,7 @@ index 1a80350..c8eff67 100644
              model.he[l]        = new Majiang.He();
              model.player_id[l] = (model.qijia + model.jushu + l) % 4;
          }
-@@ -352,7 +355,7 @@ module.exports = class Game {
+@@ -352,7 +358,7 @@ module.exports = class Game {
 
          model.shoupai[model.lunban].fulou(fulou);
 
@@ -97,7 +107,7 @@ index 1a80350..c8eff67 100644
              this._gang = fulou;
              this._n_gang[model.lunban]++;
          }
-@@ -406,7 +409,7 @@ module.exports = class Game {
+@@ -406,7 +412,7 @@ module.exports = class Game {
          this.add_paipu(paipu);
 
          if (! this._rule['カンドラ後乗せ'] ||
@@ -106,7 +116,7 @@ index 1a80350..c8eff67 100644
 
          let msg = [];
          for (let l = 0; l < 4; l++) {
-@@ -455,7 +458,7 @@ module.exports = class Game {
+@@ -455,7 +461,7 @@ module.exports = class Game {
          let menfeng  = this._hule.length ? this._hule.shift() : model.lunban;
          let rongpai  = menfeng == model.lunban ? null
                       : (this._hule_option == 'qianggang'
@@ -115,7 +125,7 @@ index 1a80350..c8eff67 100644
                              : this._dapai.slice(0,2)
                         ) + '_+=-'[(4 + model.lunban - menfeng) % 4];
          let shoupai  = model.shoupai[menfeng].clone();
-@@ -488,6 +491,7 @@ module.exports = class Game {
+@@ -488,6 +494,7 @@ module.exports = class Game {
          if (this._rule['連荘方式'] > 0 && menfeng == 0) this._lianzhuang = true;
          if (this._rule['場数'] == 0) this._lianzhuang = false;
          this._fenpei = hule.fenpei;
@@ -123,7 +133,7 @@ index 1a80350..c8eff67 100644
 
          let paipu = {
              hule: {
-@@ -504,6 +508,10 @@ module.exports = class Game {
+@@ -504,6 +511,10 @@ module.exports = class Game {
                  fenpei:     hule.fenpei
              }
          };
@@ -134,7 +144,7 @@ index 1a80350..c8eff67 100644
          for (let key of ['fu','fanshu','damanguan']) {
              if (! paipu.hule[key]) delete paipu.hule[key];
          }
-@@ -587,7 +595,8 @@ module.exports = class Game {
+@@ -587,7 +598,8 @@ module.exports = class Game {
              this._lianzhuang = true;
          }
 
@@ -144,7 +154,7 @@ index 1a80350..c8eff67 100644
 
          this._fenpei = fenpei;
 
-@@ -816,7 +825,7 @@ module.exports = class Game {
+@@ -816,7 +828,7 @@ module.exports = class Game {
              let reply = this.get_reply(l);
              if (reply.fulou) {
                  let m = reply.fulou.replace(/0/g,'5');
@@ -153,7 +163,7 @@ index 1a80350..c8eff67 100644
                      if (this.get_gang_mianzi(l).find(m => m == reply.fulou)) {
                          this.say('gang', l);
                          return this.delay(()=>this.fulou(reply.fulou));
-@@ -865,7 +874,7 @@ module.exports = class Game {
+@@ -865,7 +877,7 @@ module.exports = class Game {
 
          let model = this._model;
 
@@ -162,7 +172,7 @@ index 1a80350..c8eff67 100644
              return this.delay(()=>this.gangzimo(), 0);
          }
 
-@@ -878,8 +887,8 @@ module.exports = class Game {
+@@ -878,8 +890,8 @@ module.exports = class Game {
                  this.say('rong', l);
                  this._hule.push(l);
              }
@@ -173,7 +183,7 @@ index 1a80350..c8eff67 100644
                  let shoupai = model.shoupai[l].clone().zimo(p);
                  if (Majiang.Util.xiangting(shoupai) == -1)
                                                  this._neng_rong[l] = false;
-@@ -900,7 +909,7 @@ module.exports = class Game {
+@@ -900,7 +912,7 @@ module.exports = class Game {
              model.defen[model.player_id[l]] += this._fenpei[l];
          }
          model.changbang = 0;
@@ -182,7 +192,7 @@ index 1a80350..c8eff67 100644
 
          if (this._hule.length) {
              return this.delay(()=>this.hule());
-@@ -976,7 +985,7 @@ module.exports = class Game {
+@@ -976,7 +988,7 @@ module.exports = class Game {
          }
          else {
              let p = (this._status == 'gang'
@@ -191,7 +201,7 @@ index 1a80350..c8eff67 100644
                          : this._dapai
                      ) + '_+=-'[(4 + model.lunban - l) % 4];
              let hupai = model.shoupai[l].lizhi
-@@ -1029,9 +1038,23 @@ module.exports = class Game {
+@@ -1029,9 +1041,23 @@ module.exports = class Game {
      static get_gang_mianzi(rule, shoupai, p, paishu, n_gang) {
 
          let mianzi = shoupai.get_gang_mianzi(p);
@@ -216,7 +226,7 @@ index 1a80350..c8eff67 100644
              if (rule['リーチ後暗槓許可レベル'] == 0) return [];
              else if (rule['リーチ後暗槓許可レベル'] == 1) {
                  let new_shoupai, n_hule1 = 0, n_hule2 = 0;
-@@ -1090,10 +1113,15 @@ module.exports = class Game {
+@@ -1090,10 +1116,15 @@ module.exports = class Game {
 
      static allow_hule(rule, shoupai, p, zhuangfeng, menfeng, hupai, neng_rong) {
 
@@ -233,7 +243,7 @@ index 1a80350..c8eff67 100644
          if (Majiang.Util.xiangting(new_shoupai) != -1) return false;
 
          if (hupai) return true;
-@@ -1114,7 +1142,7 @@ module.exports = class Game {
+@@ -1114,7 +1145,7 @@ module.exports = class Game {
      static allow_pingju(rule, shoupai, diyizimo) {
 
          if (! (diyizimo && shoupai._zimo)) return false;
