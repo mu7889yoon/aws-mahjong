@@ -21,6 +21,7 @@ import {
   replaceAllPlaceholders,
   LAYOUT_SPECS,
   createDenshiTileTemplate,
+  escapeXml,
 } from './template';
 
 // ============================================================================
@@ -614,6 +615,42 @@ function includesGif(format: OutputFormat): boolean {
   return format === 'gif';
 }
 
+function splitDenshiServiceLabel(label: string): string[] {
+  const trimmed = label.trim();
+  if (trimmed.length <= 18) return [trimmed];
+
+  const words = trimmed.split(/\s+/);
+  let best: string[] | undefined;
+  let bestDifference = Number.POSITIVE_INFINITY;
+  for (let index = 1; index < words.length; index++) {
+    const firstLine = words.slice(0, index).join(' ');
+    const secondLine = words.slice(index).join(' ');
+    if (Math.max(firstLine.length, secondLine.length) > 18) continue;
+    const difference = Math.abs(firstLine.length - secondLine.length);
+    if (difference < bestDifference) {
+      best = [firstLine, secondLine];
+      bestDifference = difference;
+    }
+  }
+  return best ?? [trimmed];
+}
+
+/** Keep Denshi service labels proportional, wrapping long names onto two lines. */
+function wrapDenshiServiceLabel(svgContent: string, label: string): string {
+  const lines = splitDenshiServiceLabel(label);
+  if (lines.length < 2) return svgContent;
+
+  const textElement = svgContent.match(/<text\b[^>]*id="service-name-placeholder"[^>]*>[\s\S]*?<\/text>/)?.[0];
+  if (!textElement) return svgContent;
+
+  const openingTag = textElement.slice(0, textElement.indexOf('>'))
+    .replace('font-size="6"', 'font-size="5"');
+  const lineMarkup = lines
+    .map((line, index) => `<tspan x="34" y="${index === 0 ? 84 : 92}">${escapeXml(line)}</tspan>`)
+    .join('');
+  return svgContent.replace(textElement, `${openingTag}>${lineMarkup}</text>`);
+}
+
 /**
  * 全牌を一括生成
  * 
@@ -748,11 +785,14 @@ export async function generateAll(
       const tileEntry = options?.denshi
         ? { ...entry, type: entry.id[1] as TileType, number: Number(entry.id[0]) }
         : entry;
-      const svgContent = generateTile(
+      const generatedSvg = generateTile(
         tileEntry,
         options?.denshi ? createDenshiTileTemplate() : BASE_TILE_TEMPLATE,
         iconContent
       );
+      const svgContent = options?.denshi
+        ? wrapDenshiServiceLabel(generatedSvg, tileEntry.awsService.displayName)
+        : generatedSvg;
 
       // 少なくとも1つの形式が正常に書き込まれたかを追跡
       let tileWrittenSuccessfully = false;
