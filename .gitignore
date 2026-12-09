@@ -39,3 +39,7 @@ output/*.png
 output/*.svg
 
 assets/Icon-package_*
+
+# Staged electric Mahjong workspaces generated from upstream submodules.
+/game/.build/
+/game/.upstream-build-*/

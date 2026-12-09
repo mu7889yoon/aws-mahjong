@@ -1,0 +1,24 @@
+{
+  "name": "aws-mahjong-game",
+  "private": true,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "workspaces": [
+    ".build/core",
+    ".build/ui",
+    ".build/web"
+  ],
+  "overrides": {
+    "pug": "^3.0.4"
+  },
+  "dependencies": {
+    "@kobalab/majiang-server": "1.9.0"
+  },
+  "scripts": {
+    "prepare:upstream": "node scripts/prepare-upstream.cjs",
+    "build": "npm run release -w majiang && node scripts/copy-assets.cjs",
+    "start": "node scripts/start.cjs",
+    "test": "npm test -w @kobalab/majiang-core"
+  }
+}
