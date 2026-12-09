@@ -1,8 +1,7 @@
 "use strict";
 
-const { cpSync, mkdirSync } = require('node:fs');
+const { cpSync, mkdirSync, readFileSync } = require('node:fs');
 const path = require('node:path');
-const { copyTileFaces, tileDirectory } = require('./tile-assets.cjs');
 
 const root = path.resolve(__dirname, '..');
 const destination = path.join(root, '.build', 'web', 'dist');
@@ -13,4 +12,21 @@ for (const component of ['core', 'ui', 'web']) {
 }
 cpSync(require.resolve('@kobalab/majiang-server/LICENSE'), path.join(notices, 'server.txt'));
 
-copyTileFaces(tileDirectory, path.join(destination, 'img'));
+const tileDirectory = path.resolve(root, '../output/denshi');
+const filenames = ['m', 'p', 's', 'z'].flatMap(suit =>
+    Array.from({ length: suit === 'z' ? 7 : 9 }, (_, rank) => `${suit}${rank + 1}.gif`));
+const images = filenames.map(filename => ({ filename, width: 160, height: 224 }));
+images.push({ filename: 'pai.gif', width: 80, height: 112 });
+
+for (const { filename, width, height } of images) {
+    const gif = readFileSync(path.join(tileDirectory, filename));
+    if (gif.length < 13 || !/^GIF8[79]a$/.test(gif.toString('ascii', 0, 6))
+            || gif.readUInt16LE(6) !== width || gif.readUInt16LE(8) !== height) {
+        throw new Error(`Expected a ${width}×${height} GIF: ${filename}`);
+    }
+}
+
+for (const { filename } of images) {
+    cpSync(path.join(tileDirectory, filename), path.join(destination, 'img', filename));
+}
+cpSync(path.join(tileDirectory, 'Majiang-LICENSE.txt'), path.join(notices, 'Majiang-tiles.txt'));
