@@ -13,6 +13,7 @@ locals {
     controller_function     = local.room_function_name
     release_parameter       = aws_ssm_parameter.release.name
     microvm_base_image_arn  = local.managed_base_image
+    microvm_image_arn       = local.image_arn
     microvm_image_name      = local.image_name
     microvm_build_role_arn  = aws_iam_role.image_build.arn
     microvm_build_log_group = aws_cloudwatch_log_group.image_build.name

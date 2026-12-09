@@ -7,6 +7,7 @@ release_bucket=$(jq -er .release_bucket <<<"$config")
 release_parameter=$(jq -er .release_parameter <<<"$config")
 controller_function=$(jq -er .controller_function <<<"$config")
 image_name=$(jq -er .microvm_image_name <<<"$config")
+image_arn=$(jq -er .microvm_image_arn <<<"$config")
 manifest=$(aws ssm get-parameter --name "$release_parameter" --query Parameter.Value --output text)
 
 work=$(mktemp -d)
@@ -40,8 +41,8 @@ else
       hooks:{port:9000, microvmImageHooks:{ready:"ENABLED", readyTimeoutInSeconds:60},
         microvmHooks:{run:"ENABLED", runTimeoutInSeconds:20}}}' > "$work/image.json"
 
-  if aws lambda-microvms get-microvm-image --image-identifier "$image_name" > /dev/null 2> "$work/image-error"; then
-    jq --arg image "$image_name" '. + {imageIdentifier:$image}' "$work/image.json" > "$work/request.json"
+  if aws lambda-microvms get-microvm-image --image-identifier "$image_arn" > /dev/null 2> "$work/image-error"; then
+    jq --arg image "$image_arn" '. + {imageIdentifier:$image}' "$work/image.json" > "$work/request.json"
     aws lambda-microvms update-microvm-image --cli-input-json "file://$work/request.json" > "$work/result.json"
   elif [[ $(< "$work/image-error") == *ResourceNotFoundException* ]]; then
     jq --arg image "$image_name" \
@@ -58,7 +59,7 @@ else
 fi
 
 for attempt in {1..60}; do
-  aws lambda-microvms get-microvm-image-version --image-identifier "$image_name" \
+  aws lambda-microvms get-microvm-image-version --image-identifier "$image_arn" \
     --image-version "$image_version" > "$work/status.json"
   state=$(jq -er .state "$work/status.json")
   case "$state" in
