@@ -16,6 +16,7 @@ module.exports = {
     Board:   require('./board'),
     Game:    require('./game'),
     Player:  require('./player'),
+    AWS: { ...require('./aws/rules'), ...require('./aws/tiles') },
     Util:    Object.assign(require('./xiangting'),
                            require('./hule'))
 }

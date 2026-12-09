@@ -73,11 +73,12 @@ module.exports = class Player extends Majiang.Player {
         this._show_button = false;
     }
 
-    select_mianzi(mianzi) {
+    select_mianzi(mianzi, cameFromDiscard = false) {
         this.clear_button();
         this._node.mianzi.empty();
         for (let m of mianzi) {
-            let msg = m.match(/\d/g).length == 4 ? {gang: m} : {fulou: m}
+            const kan = Majiang.AWS.decodeKan(m);
+            let msg = !cameFromDiscard && (kan || m.match(/\d/g).length == 4) ? {gang: m} : {fulou: m};
             if (! this._default_reply) this._default_reply = msg;
             this._node.mianzi.append(
                     this._mianzi(m, true)
@@ -240,6 +241,9 @@ module.exports = class Player extends Majiang.Player {
         if (gang_mianzi.length == 1) {
             this.set_button('gang', ()=>this.callback({fulou: gang_mianzi[0]}));
         }
+        else if (gang_mianzi.length > 1) {
+            this.set_button('gang', ()=>this.select_mianzi(gang_mianzi, true));
+        }
 
         let peng_mianzi = this.get_peng_mianzi(this.shoupai, p);
         if (peng_mianzi.length == 1) {
@@ -274,10 +278,10 @@ module.exports = class Player extends Majiang.Player {
 
     action_gang(gang) {
         if (gang.l == this._menfeng) return this.callback();
-        if (gang.m.match(/^[mpsz]\d{4}$/)) return this.callback();
+        if (Majiang.AWS.isClosedKan(gang.m)) return this.callback();
 
         let d = ['','+','=','-'][(4 + this._model.lunban - this._menfeng) % 4];
-        let p = gang.m[0] + gang.m.slice(-1) + d;
+        let p = Majiang.AWS.addedTile(gang.m) + d;
 
         if (this.allow_hule(this.shoupai, p, true)) {
             this.set_button('rong', ()=>this.callback({hule: '-'}));

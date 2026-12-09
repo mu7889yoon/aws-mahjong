@@ -3,6 +3,8 @@
  */
 "use strict";
 
+const AWS = require("./aws/tiles");
+
 module.exports = class Shoupai {
 
     static valid_pai(p) {
@@ -10,6 +12,8 @@ module.exports = class Shoupai {
     }
 
     static valid_mianzi(m) {
+
+        if (m.startsWith("@")) return AWS.decodeKan(m) ? m : undefined;
 
         if (m.match(/^z.*[089]/)) return;
         let h = m.replace(/0/g,'5');
@@ -30,7 +34,9 @@ module.exports = class Shoupai {
         }
     }
 
-    constructor(qipai = []) {
+    constructor(qipai = [], awsMahjong = false) {
+
+        this._awsMahjong = awsMahjong;
 
         this._bingpai = {
             _:  0,
@@ -56,7 +62,7 @@ module.exports = class Shoupai {
         }
     }
 
-    static fromString(paistr = '') {
+    static fromString(paistr = '', awsMahjong = false) {
 
         let fulou   = paistr.split(',');
         let bingpai = fulou.shift();
@@ -72,7 +78,7 @@ module.exports = class Shoupai {
         }
         qipai = qipai.slice(0, 14 - fulou.filter(x=>x).length * 3);
         let zimo = qipai.length + fulou.length * 3 == 14 && qipai.slice(-1)[0];
-        const shoupai = new Shoupai(qipai);
+        const shoupai = new Shoupai(qipai, awsMahjong || fulou.some(m => m.startsWith("@")));
 
         let last;
         for (let m of fulou) {
@@ -125,7 +131,7 @@ module.exports = class Shoupai {
 
     clone() {
 
-        const shoupai = new Shoupai();
+        const shoupai = new Shoupai([], this._awsMahjong);
 
         shoupai._bingpai = {
             _: this._bingpai._,
@@ -142,7 +148,8 @@ module.exports = class Shoupai {
     }
 
     fromString(paistr) {
-        const shoupai = Shoupai.fromString(paistr);
+        const shoupai = Shoupai.fromString(paistr, this._awsMahjong);
+        this._awsMahjong = shoupai._awsMahjong;
         this._bingpai = {
             _: shoupai._bingpai._,
             m: shoupai._bingpai.m.concat(),
@@ -202,6 +209,13 @@ module.exports = class Shoupai {
 
     fulou(m, check = true) {
         if (check && this._zimo)                    throw new Error([this, m]);
+        if (m.startsWith("@")) {
+            const kan = AWS.decodeKan(m);
+            if (!kan || kan.kind !== "open") throw new Error(m);
+            for (const [suit, rank] of kan.tiles.slice(0, 3)) this.decrease(suit, rank);
+            this._fulou.push(m);
+            return this;
+        }
         if (m != Shoupai.valid_mianzi(m))           throw new Error(m);
         if (m.match(/\d{4}$/))                      throw new Error([this, m]);
         if (m.match(/\d{3}[\+\=\-]\d$/))            throw new Error([this, m]);
@@ -217,6 +231,22 @@ module.exports = class Shoupai {
     gang(m, check = true) {
         if (check && ! this._zimo)                  throw new Error([this, m]);
         if (check && this._zimo.length > 2)         throw new Error([this, m]);
+        if (m.startsWith("@")) {
+            const kan = AWS.decodeKan(m);
+            if (!kan || kan.kind === "open") throw new Error(m);
+            if (kan.kind === "added") {
+                const index = this._fulou.indexOf(AWS.previousChi(kan));
+                if (index < 0) throw new Error(m);
+                this.decrease(...kan.tiles[3]);
+                this._fulou[index] = m;
+            }
+            else {
+                for (const [suit, rank] of kan.tiles) this.decrease(suit, rank);
+                this._fulou.push(m);
+            }
+            this._zimo = null;
+            return this;
+        }
         if (m != Shoupai.valid_mianzi(m))           throw new Error(m);
         let s = m[0];
         if (m.match(/\d{4}$/)) {

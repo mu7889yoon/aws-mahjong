@@ -1,0 +1,28 @@
+name: Game
+
+on:
+  pull_request:
+    branches: [main, codex/replace]
+    paths:
+      - 'game/**'
+      - '.github/workflows/game.yaml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: game
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: site/.node-version
+          cache: npm
+          cache-dependency-path: game/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build

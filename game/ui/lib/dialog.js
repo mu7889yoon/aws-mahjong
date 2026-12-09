@@ -56,8 +56,9 @@ module.exports = class HuleDialog {
                                     h.fanshu + (h.fanshu[0] == '*' ?'' : '翻'));
                 hupai.append(show(r_hupai));
             }
-            let text = hule.damanguan ? ''
-                                      : hule.fu + '符 ' + hule.fanshu + '翻 ';
+            let text = hule.damanguan || hule.zeroPointWin ? ''
+                     : hule.awsMahjong ? hule.fanshu + '翻 '
+                     : hule.fu + '符 ' + hule.fanshu + '翻 ';
             let manguan = hule.defen / (hule.l == 0 ? 6 : 4) / 2000;
             text += (manguan >= 4 * 6) ? '六倍役満 '
                   : (manguan >= 4 * 5) ? '五倍役満 '
@@ -71,6 +72,7 @@ module.exports = class HuleDialog {
                   : (manguan >= 1)     ? '満貫 '
                   :                      '';
             text += hule.defen + '点';
+            if (hule.zeroPointWin) text += '（AWS役なし）';
             let r_defen = this._r_defen.clone();
             $('.defen', r_defen).text(text).removeClass('no_hule');
             hupai.append(r_defen);

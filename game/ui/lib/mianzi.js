@@ -4,12 +4,25 @@
 "use strict";
 
 const $ = require('jquery');
+const { AWS } = require('@kobalab/majiang-core');
 
 module.exports = function(pai) {
 
     return function(m) {
 
         let mianzi = $('<span class="mianzi">');
+        const kan = AWS.decodeKan(m);
+        if (kan) {
+            mianzi.attr("aria-label", kan.name);
+            if (kan.kind === "closed") {
+                return mianzi.append(kan.tiles.map(pai));
+            }
+            const fromHand = kan.kind === "added" ? kan.tiles.slice(0, 2) : kan.tiles.slice(0, 3);
+            const claimed = kan.kind === "added" ? kan.tiles.slice(2) : kan.tiles.slice(3);
+            const rotated = $("<span class=\"rotate\">").append(claimed.map(pai));
+            const position = kan.direction === "-" ? 0 : kan.direction === "=" ? 1 : fromHand.length;
+            return mianzi.append(fromHand.slice(0, position).map(pai), rotated, fromHand.slice(position).map(pai));
+        }
         let s = m[0];
         if (m.replace(/0/g,'5').match(/^[mpsz](\d)\1\1\1$/)) {
             let nn = m.match(/\d/g);

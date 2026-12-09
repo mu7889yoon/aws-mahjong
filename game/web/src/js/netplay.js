@@ -172,6 +172,7 @@ $(function(){
     for (let key of Object.keys(preset)) {
         $('select[name="rule"]').append($('<option>').val(key).text(key));
     }
+    $('select[name=\"rule\"]').val('AWS麻雀 v2.0.1');
     if (localStorage.getItem('Majiang.rule')) {
         $('select[name="rule"]').append($('<option>')
                                 .val('-').text('カスタムルール'));

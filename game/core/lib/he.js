@@ -3,6 +3,8 @@
  */
 "use strict";
 
+const { decodeKan } = require("./aws/tiles");
+
 const Majiang = { Shoupai: require('./shoupai') };
 
 module.exports = class He {
@@ -21,7 +23,9 @@ module.exports = class He {
 
     fulou(m) {
         if (! Majiang.Shoupai.valid_mianzi(m))      throw new Error(m);
-        let p = m[0] + m.match(/\d(?=[\+\=\-])/), d = m.match(/[\+\=\-]/);
+        const special = decodeKan(m);
+        let p = special ? special.tiles[3] : m[0] + m.match(/\d(?=[\+\=\-])/);
+        let d = m.match(/[\+\=\-]/);
         if (! d)                                    throw new Error(m);
         if (this._pai[this._pai.length - 1].slice(0,2) != p)
                                                     throw new Error(m);

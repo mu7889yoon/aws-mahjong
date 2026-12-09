@@ -3,6 +3,9 @@
  */
 "use strict";
 
+const AWS = require("./aws/rules");
+const { isClosedKan, addedTile } = require("./aws/tiles");
+
 const Majiang = {
     Shoupai: require('./shoupai'),
     He:      require('./he'),
@@ -91,9 +94,10 @@ module.exports = class Player {
 
         if (dapai.l == this._menfeng) {
             this._diyizimo = false;
+            if (AWS.enabled(this._rule)) return;
             if (this.hulepai.find(p=> this.he.find(p))) this._neng_rong = false;
         }
-        else {
+        else if (!AWS.enabled(this._rule)) {
             let s = dapai.p[0], n = +dapai.p[1]||5;
             if (this.hulepai.find(p=> p == s+n)) this._neng_rong = false;
         }
@@ -115,9 +119,9 @@ module.exports = class Player {
         if (this._callback) this.action_gang(gang);
 
         this._diyizimo = false;
-        if (gang.l != this._menfeng && ! gang.m.match(/^[mpsz]\d{4}$/)) {
-            let s = gang.m[0], n = +gang.m.slice(-1)||5;
-            if (this.hulepai.find(p=> p == s+n)) this._neng_rong = false;
+        if (!AWS.enabled(this._rule) && gang.l != this._menfeng && !isClosedKan(gang.m)) {
+            let tile = addedTile(gang.m).replace(/0/, "5");
+            if (this.hulepai.includes(tile)) this._neng_rong = false;
         }
     }
 

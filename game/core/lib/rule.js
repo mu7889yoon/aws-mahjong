@@ -3,6 +3,8 @@
  */
 "use strict";
 
+const AWS = require("./aws/rules");
+
 module.exports = function(param = {}) {
 
     let rule = {
@@ -55,5 +57,5 @@ module.exports = function(param = {}) {
         rule[key] = param[key];
     }
 
-    return rule;
+    return AWS.enabled(rule) ? AWS.preset(rule) : rule;
 }

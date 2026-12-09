@@ -3,6 +3,11 @@
  */
 "use strict";
 
+const AWS = require("./aws/rules");
+const AwsShape = require("./aws/shape");
+const AwsScoring = require("./aws/scoring");
+const { tilesOf } = require("./aws/tiles");
+
 const Majiang = {
     Shan: require('./shan'),
     rule: require('./rule')
@@ -73,7 +78,11 @@ function add_hulepai(mianzi, p) {
     for (let i = 0; i < mianzi.length; i++) {
         if (mianzi[i].match(/[\+\=\-]|\d{4}/)) continue;
         if (i > 0 && mianzi[i] == mianzi[i-1]) continue;
-        let m = mianzi[i].replace(regexp, replacer);
+        if (mianzi[i].startsWith("@")) continue;
+        let m = (mianzi[i].startsWith("#")
+                    ? AwsShape.markWinningTile(mianzi[i], s+n, d)
+                    : mianzi[i].replace(regexp, replacer));
+        if (!m) continue;
         if (m == mianzi[i]) continue;
         let tmp_mianzi = mianzi.concat();
         tmp_mianzi[i] = m;
@@ -84,6 +93,10 @@ function add_hulepai(mianzi, p) {
 }
 
 function hule_mianzi_yiban(shoupai, hulepai) {
+
+    if (shoupai._awsMahjong) {
+        return AwsShape.layouts(shoupai).flatMap(melds => add_hulepai(melds, hulepai));
+    }
 
     let mianzi = [];
 
@@ -193,7 +206,7 @@ function hule_mianzi(shoupai, rongpai) {
     return [].concat(hule_mianzi_yiban(new_shoupai, hulepai))
              .concat(hule_mianzi_qidui(new_shoupai, hulepai))
              .concat(hule_mianzi_guoshi(new_shoupai, hulepai))
-             .concat(hule_mianzi_jiulian(new_shoupai, hulepai));
+             .concat(new_shoupai._awsMahjong ? [] : hule_mianzi_jiulian(new_shoupai, hulepai));
 }
 
 function get_hudi(mianzi, zhuangfeng, menfeng, rule) {
@@ -230,6 +243,7 @@ function get_hudi(mianzi, zhuangfeng, menfeng, rule) {
         n_gangzi:   0,
         n_yaojiu:   0,
         n_zipai:    0,
+        n_aws:      0,
         danqi:      false,
         pinghu:     false,
         zhuangfeng: zhuangfeng,
@@ -246,6 +260,13 @@ function get_hudi(mianzi, zhuangfeng, menfeng, rule) {
         if (m.match(danqi))             hudi.danqi   = true;
 
         if (mianzi.length == 13) continue;
+
+        if (m.startsWith("#") || m.startsWith("@")) {
+            hudi.n_aws++;
+            if (tilesOf(m).some(tile => tile[0] === "z" || /[19]$/.test(tile))) hudi.n_yaojiu++;
+            if (m.startsWith("@")) hudi.n_gangzi++;
+            continue;
+        }
 
         if (m.match(yaojiu))            hudi.n_yaojiu++;
         if (m.match(zipai))             hudi.n_zipai++;
@@ -282,7 +303,7 @@ function get_hudi(mianzi, zhuangfeng, menfeng, rule) {
         hudi.fu = 25;
     }
     else if (mianzi.length == 5) {
-        hudi.pinghu = (hudi.menqian && hudi.fu == 20);
+        hudi.pinghu = (hudi.menqian && hudi.fu == 20 && hudi.n_aws === 0);
         if (hudi.zimo) {
             if (! hudi.pinghu)      hudi.fu +=  2;
         }
@@ -370,7 +391,7 @@ function get_hupai(mianzi, hudi, pre_hupai, post_hupai, rule) {
         return [];
     }
     function hunquandaiyaojiu() {
-        if (hudi.n_yaojiu == 5 && hudi.n_shunzi > 0 && hudi.n_zipai > 0)
+        if (!hudi.n_aws && hudi.n_yaojiu == 5 && hudi.n_shunzi > 0 && hudi.n_zipai > 0)
                 return [{ name: '混全帯幺九', fanshu: (hudi.menqian ? 2 : 1) }];
         return [];
     }
@@ -399,7 +420,7 @@ function get_hupai(mianzi, hudi, pre_hupai, post_hupai, rule) {
         return [];
     }
     function hunlaotou() {
-        if (hudi.n_yaojiu == mianzi.length
+        if (!hudi.n_aws && hudi.n_yaojiu == mianzi.length
                 && hudi.n_shunzi == 0 && hudi.n_zipai > 0)
                                 return [{ name: '混老頭', fanshu: 2 }];
         return [];
@@ -414,14 +435,15 @@ function get_hupai(mianzi, hudi, pre_hupai, post_hupai, rule) {
     function hunyise() {
         for (let s of ['m','p','s']) {
             const yise = new RegExp(`^[z${s}]`);
-            if (mianzi.filter(m=>m.match(yise)).length == mianzi.length
+            if ((hudi.n_aws ? mianzi.every(m => tilesOf(m).every(tile => yise.test(tile)))
+                            : mianzi.every(m => yise.test(m)))
                     && hudi.n_zipai > 0)
                     return [{ name: '混一色', fanshu: (hudi.menqian ? 3 : 2) }];
         }
         return [];
     }
     function chunquandaiyaojiu() {
-        if (hudi.n_yaojiu == 5 && hudi.n_shunzi > 0 && hudi.n_zipai == 0)
+        if (!hudi.n_aws && hudi.n_yaojiu == 5 && hudi.n_shunzi > 0 && hudi.n_zipai == 0)
                 return [{ name: '純全帯幺九', fanshu: (hudi.menqian ? 3 : 2) }];
         return [];
     }
@@ -436,7 +458,8 @@ function get_hupai(mianzi, hudi, pre_hupai, post_hupai, rule) {
     function qingyise() {
         for (let s of ['m','p','s']) {
             const yise = new RegExp(`^[${s}]`);
-            if (mianzi.filter(m=>m.match(yise)).length == mianzi.length)
+            if ((hudi.n_aws ? mianzi.every(m => tilesOf(m).every(tile => yise.test(tile)))
+                            : mianzi.every(m => yise.test(m))))
                     return [{ name: '清一色', fanshu: (hudi.menqian ? 6 : 5) }];
         }
         return [];
@@ -471,8 +494,8 @@ function get_hupai(mianzi, hudi, pre_hupai, post_hupai, rule) {
                                 m.match(/^z([1234])\1\1(?:[\+\=\-]|\1)(?!\!)/));
             let baojia = (bao_mianzi[3] && bao_mianzi[3].match(/[\+\=\-]/));
             if (baojia)
-                    return [{name: '大四喜', fanshu: '**', baojia: baojia[0]}];
-            else    return [{name: '大四喜', fanshu: '**'}];
+                    return [{name: '大四喜', fanshu: AWS.enabled(rule) ? '*' : '**', baojia: baojia[0]}];
+            else    return [{name: '大四喜', fanshu: AWS.enabled(rule) ? '*' : '**'}];
         }
         if (kezi.z[1] + kezi.z[2] + kezi.z[3] + kezi.z[4] == 3
             && mianzi[0].match(/^z[1234]/))
@@ -514,7 +537,7 @@ function get_hupai(mianzi, hudi, pre_hupai, post_hupai, rule) {
                 .concat(dasanyuan())
                 .concat(sixihu())
                 .concat(ziyise())
-                .concat(lvyise())
+                .concat(AWS.enabled(rule) ? [] : lvyise())
                 .concat(qinglaotou())
                 .concat(sigangzi())
                 .concat(jiulianbaodeng());
@@ -688,6 +711,11 @@ function hule(shoupai, rongpai, param) {
     }
 
     let max;
+    const aws = AWS.enabled(param.rule);
+    if (aws && !shoupai._awsMahjong) {
+        shoupai = shoupai.clone();
+        shoupai._awsMahjong = true;
+    }
 
     let pre_hupai  = get_pre_hupai(param.hupai);
     let post_hupai = get_post_hupai(shoupai, rongpai,
@@ -698,7 +726,13 @@ function hule(shoupai, rongpai, param) {
         let hudi  = get_hudi(mianzi, param.zhuangfeng, param.menfeng,
                              param.rule);
         let hupai = get_hupai(mianzi, hudi, pre_hupai, post_hupai, param.rule);
-        let rv    = get_defen(hudi.fu, hupai, rongpai, param);
+        let rv;
+        if (aws) {
+            const extra = AwsScoring.awsRoles(mianzi, hudi.menqian);
+            if (!hupai.length && extra.some(role => typeof role.fanshu === "number")) hupai = post_hupai;
+            rv = AwsScoring.settle(AwsScoring.combine(hupai, extra), rongpai, param);
+        }
+        else rv = get_defen(hudi.fu, hupai, rongpai, param);
 
         if (! max || rv.defen > max.defen
             || rv.defen == max.defen

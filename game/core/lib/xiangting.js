@@ -3,6 +3,9 @@
  */
 "use strict";
 
+const AWS = require("./aws/shape");
+const { tilesOf } = require("./aws/tiles");
+
 function _xiangting(m, d, g, j) {
 
     let n = j ? 4 : 5;
@@ -100,6 +103,8 @@ function mianzi_all(shoupai, jiangpai) {
 
 function xiangting_yiban(shoupai) {
 
+    if (shoupai._awsMahjong) return AWS.shanten(shoupai);
+
     let min = mianzi_all(shoupai);
 
     for (let s of ['m','p','s','z']) {
@@ -172,10 +177,11 @@ function tingpai(shoupai, f_xiangting = xiangting) {
 
     let pai = [];
     let n_xiangting = f_xiangting(shoupai);
+    const exposed = shoupai._awsMahjong ? shoupai._fulou.flatMap(tilesOf) : [];
     for (let s of ['m','p','s','z']) {
         let bingpai = shoupai._bingpai[s];
         for (let n = 1; n < bingpai.length; n++) {
-            if (bingpai[n] >= 4) continue;
+            if (bingpai[n] + exposed.filter(tile => tile === s+n).length >= 4) continue;
             bingpai[n]++;
             if (f_xiangting(shoupai) < n_xiangting) pai.push(s+n);
             bingpai[n]--;

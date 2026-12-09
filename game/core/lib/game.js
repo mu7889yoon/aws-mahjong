@@ -3,6 +3,9 @@
  */
 "use strict";
 
+const AWS = require("./aws/rules");
+const AwsTiles = require("./aws/tiles");
+
 const Majiang = {
     rule:    require('./rule'),
     Shoupai: require('./shoupai'),
@@ -18,7 +21,7 @@ module.exports = class Game {
 
         this._players  = players;
         this._callback = callback || (()=>{});
-        this._rule     = rule || Majiang.rule();
+        this._rule     = AWS.enabled(rule) ? Majiang.rule(rule) : rule || Majiang.rule();
 
         this._model = {
             title:      title || '電脳麻将\n' + new Date().toLocaleString(),
@@ -218,7 +221,7 @@ module.exports = class Game {
             for (let i = 0; i < 13; i++) {
                 qipai.push(model.shan.zimo());
             }
-            model.shoupai[l]   = new Majiang.Shoupai(qipai);
+            model.shoupai[l]   = new Majiang.Shoupai(qipai, AWS.enabled(this._rule));
             model.he[l]        = new Majiang.He();
             model.player_id[l] = (model.qijia + model.jushu + l) % 4;
         }
@@ -352,7 +355,7 @@ module.exports = class Game {
 
         model.shoupai[model.lunban].fulou(fulou);
 
-        if (fulou.match(/^[mpsz]\d{4}/)) {
+        if (fulou.match(/^[mpsz]\d{4}/) || AwsTiles.decodeKan(fulou)?.kind === "open") {
             this._gang = fulou;
             this._n_gang[model.lunban]++;
         }
@@ -406,7 +409,7 @@ module.exports = class Game {
         this.add_paipu(paipu);
 
         if (! this._rule['カンドラ後乗せ'] ||
-            this._gang.match(/^[mpsz]\d{4}$/)) this.kaigang();
+            AwsTiles.isClosedKan(this._gang)) this.kaigang();
 
         let msg = [];
         for (let l = 0; l < 4; l++) {
@@ -455,7 +458,7 @@ module.exports = class Game {
         let menfeng  = this._hule.length ? this._hule.shift() : model.lunban;
         let rongpai  = menfeng == model.lunban ? null
                      : (this._hule_option == 'qianggang'
-                            ? this._gang[0] + this._gang.slice(-1)
+                            ? AwsTiles.addedTile(this._gang)
                             : this._dapai.slice(0,2)
                        ) + '_+=-'[(4 + model.lunban - menfeng) % 4];
         let shoupai  = model.shoupai[menfeng].clone();
@@ -488,6 +491,7 @@ module.exports = class Game {
         if (this._rule['連荘方式'] > 0 && menfeng == 0) this._lianzhuang = true;
         if (this._rule['場数'] == 0) this._lianzhuang = false;
         this._fenpei = hule.fenpei;
+        this._zeroPointWin = hule.zeroPointWin === true;
 
         let paipu = {
             hule: {
@@ -504,6 +508,10 @@ module.exports = class Game {
                 fenpei:     hule.fenpei
             }
         };
+        if (hule.awsMahjong) {
+            paipu.hule.awsMahjong = true;
+            if (hule.zeroPointWin) paipu.hule.zeroPointWin = true;
+        }
         for (let key of ['fu','fanshu','damanguan']) {
             if (! paipu.hule[key]) delete paipu.hule[key];
         }
@@ -587,7 +595,8 @@ module.exports = class Game {
             this._lianzhuang = true;
         }
 
-        if (this._rule['場数'] == 0) this._lianzhuang = true;
+        if (AWS.enabled(this._rule)) this._lianzhuang = false;
+        else if (this._rule['場数'] == 0) this._lianzhuang = true;
 
         this._fenpei = fenpei;
 
@@ -816,7 +825,7 @@ module.exports = class Game {
             let reply = this.get_reply(l);
             if (reply.fulou) {
                 let m = reply.fulou.replace(/0/g,'5');
-                if (m.match(/^[mpsz](\d)\1\1\1/)) {
+                if (m.match(/^[mpsz](\d)\1\1\1/) || AwsTiles.decodeKan(m)?.kind === "open") {
                     if (this.get_gang_mianzi(l).find(m => m == reply.fulou)) {
                         this.say('gang', l);
                         return this.delay(()=>this.fulou(reply.fulou));
@@ -865,7 +874,7 @@ module.exports = class Game {
 
         let model = this._model;
 
-        if (this._gang.match(/^[mpsz]\d{4}$/)) {
+        if (AwsTiles.isClosedKan(this._gang)) {
             return this.delay(()=>this.gangzimo(), 0);
         }
 
@@ -878,8 +887,8 @@ module.exports = class Game {
                 this.say('rong', l);
                 this._hule.push(l);
             }
-            else {
-                let p = this._gang[0] + this._gang.slice(-1);
+            else if (!AWS.enabled(this._rule)) {
+                let p = AwsTiles.addedTile(this._gang);
                 let shoupai = model.shoupai[l].clone().zimo(p);
                 if (Majiang.Util.xiangting(shoupai) == -1)
                                                 this._neng_rong[l] = false;
@@ -900,7 +909,7 @@ module.exports = class Game {
             model.defen[model.player_id[l]] += this._fenpei[l];
         }
         model.changbang = 0;
-        model.lizhibang = 0;
+        if (!this._zeroPointWin) model.lizhibang = 0;
 
         if (this._hule.length) {
             return this.delay(()=>this.hule());
@@ -976,7 +985,7 @@ module.exports = class Game {
         }
         else {
             let p = (this._status == 'gang'
-                        ? this._gang[0] + this._gang.slice(-1)
+                        ? AwsTiles.addedTile(this._gang)
                         : this._dapai
                     ) + '_+=-'[(4 + model.lunban - l) % 4];
             let hupai = model.shoupai[l].lizhi
@@ -1029,9 +1038,23 @@ module.exports = class Game {
     static get_gang_mianzi(rule, shoupai, p, paishu, n_gang) {
 
         let mianzi = shoupai.get_gang_mianzi(p);
+        if (AWS.enabled(rule) && mianzi) mianzi = mianzi.concat(AwsTiles.specialKans(shoupai, p));
         if (! mianzi || mianzi.length == 0) return mianzi;
 
-        if (shoupai.lizhi) {
+        if (shoupai.lizhi && AWS.enabled(rule)) {
+            if (rule['リーチ後暗槓許可レベル'] == 0) return [];
+            const before = shoupai.clone().dapai(shoupai._zimo);
+            const waits = Majiang.Util.tingpai(before);
+            mianzi = mianzi.filter(meld => {
+                const after = shoupai.clone().gang(meld);
+                if (Majiang.Util.xiangting(after) !== 0) return false;
+                const remaining = Majiang.Util.tingpai(after);
+                if (waits.join(',') !== remaining.join(',')) return false;
+                return rule['リーチ後暗槓許可レベル'] !== 1 || waits.every(tile =>
+                    Majiang.Util.hule_mianzi(before, tile).length === Majiang.Util.hule_mianzi(after, tile).length);
+            });
+        }
+        else if (shoupai.lizhi) {
             if (rule['リーチ後暗槓許可レベル'] == 0) return [];
             else if (rule['リーチ後暗槓許可レベル'] == 1) {
                 let new_shoupai, n_hule1 = 0, n_hule2 = 0;
@@ -1090,10 +1113,15 @@ module.exports = class Game {
 
     static allow_hule(rule, shoupai, p, zhuangfeng, menfeng, hupai, neng_rong) {
 
-        if (p && ! neng_rong) return false;
+        const aws = AWS.enabled(rule);
+        if (p && ! neng_rong && !aws) return false;
 
         let new_shoupai = shoupai.clone();
         if (p) new_shoupai.zimo(p);
+        if (aws) {
+            new_shoupai._awsMahjong = true;
+            return Majiang.Util.hule_mianzi(new_shoupai).length > 0;
+        }
         if (Majiang.Util.xiangting(new_shoupai) != -1) return false;
 
         if (hupai) return true;
@@ -1114,7 +1142,7 @@ module.exports = class Game {
     static allow_pingju(rule, shoupai, diyizimo) {
 
         if (! (diyizimo && shoupai._zimo)) return false;
-        if (! rule['途中流局あり']) return false;
+        if (AWS.enabled(rule) || !rule['途中流局あり']) return false;
 
         let n_yaojiu = 0;
         for (let s of ['m','p','s','z']) {

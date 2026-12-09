@@ -3,6 +3,8 @@
  */
 "use strict";
 
+const AWS = require("./aws/rules");
+
 const Majiang = {
     Shoupai: require('./shoupai'),
     He:      require('./he')
@@ -27,6 +29,7 @@ module.exports = class Board {
     kaiju(kaiju) {
 
         this.title  = kaiju.title;
+        this._awsMahjong = AWS.enabled(kaiju.rule);
         this.player = kaiju.player;
         this.qijia  = kaiju.qijia;
 
@@ -60,7 +63,7 @@ module.exports = class Board {
         this.shan       = new Shan(qipai.baopai);
         for (let l = 0; l < 4; l++) {
             let paistr = qipai.shoupai[l] || '_'.repeat(13);
-            this.shoupai[l] = Majiang.Shoupai.fromString(paistr);
+            this.shoupai[l] = Majiang.Shoupai.fromString(paistr, this._awsMahjong);
             this.he[l]      = new Majiang.He();
             this.player_id[l] = (this.qijia + this.jushu + l) % 4;
             this.defen[this.player_id[l]] = qipai.defen[l];
@@ -116,15 +119,15 @@ module.exports = class Board {
         if (hule.baojia != null) shoupai.dapai(shoupai.get_dapai().pop());
         if (this._fenpei) {
             this.changbang = 0;
-            this.lizhibang = 0;
+            this.lizhibang = this._lizhibang;
             for (let l = 0; l < 4; l++) {
                 this.defen[this.player_id[l]] += this._fenpei[l];
             }
         }
         this.shan.fubaopai = hule.fubaopai;
         this._fenpei = hule.fenpei;
-        this._lizhibang = 0;
-        if (hule.l == 0) this._lianzhuang = true;
+        this._lizhibang = hule.zeroPointWin ? this.lizhibang : 0;
+        if (hule.l == 0 && !this._awsMahjong) this._lianzhuang = true;
     }
 
     pingju(pingju) {
@@ -135,7 +138,7 @@ module.exports = class Board {
         }
         this._fenpei = pingju.fenpei;
         this._lizhibang = this.lizhibang;
-        this._lianzhuang = true;
+        this._lianzhuang = !this._awsMahjong;
     }
 
     last() {
