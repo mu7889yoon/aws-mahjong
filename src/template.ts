@@ -144,11 +144,11 @@ export const BASE_TILE_TEMPLATE = `<?xml version="1.0" encoding="UTF-8"?>
 </svg>`;
 
 /** 電脳麻将の牌画像の出力寸法（px） */
-export const DENSHI_TILE_SIZE = { width: 80, height: 112 } as const;
+export const DENSHI_TILE_SIZE = { width: 160, height: 224 } as const;
 
 /**
  * 電脳麻将向けに白い牌面と角丸の輪郭を追加したテンプレートを作る。
- * 元の68x96 viewBoxの比率を保ち、80x112の画像領域へ描画する。
+ * 元の68x96 viewBoxの比率を保ち、160x224の画像領域へ描画する（標準画像の2倍）。
  */
 export function createDenshiTileTemplate(): string {
   const sizedTemplate = BASE_TILE_TEMPLATE.replace(
