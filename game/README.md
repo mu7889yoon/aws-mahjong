@@ -26,7 +26,7 @@ npm start
 PORT=4616 node -r ./game/scripts/browser-wall.cjs ./game/scripts/start.cjs --nowait
 ```
 
-別のターミナルで Playwright CLI を実行します。CI/CDカン・AWS役でのロン・符なし精算・東4局での終了・全席の終了通知を確認できます。
+別のターミナルで Playwright CLI を実行します。東1局のCI/CD暗槓、東2局のWebアプリケーション大明槓と嶺上ツモ、東4局までの符なし精算を確認できます。終了後は保存した牌譜を開き、両カンの表示と解析の残り牌数を確認します。
 
 ```sh
 playwright-cli -s=aws-mahjong open http://127.0.0.1:4616/netplay.html

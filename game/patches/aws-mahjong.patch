@@ -718,10 +718,9 @@ index fee0151..b928cd2 100644
          if (m.replace(/0/g,'5').match(/^[mpsz](\d)\1\1\1$/)) {
              let nn = m.match(/\d/g);
 diff --git a/ui/lib/player.js b/ui/lib/player.js
-index 8434a5e..f6f74cf 100644
 --- a/ui/lib/player.js
 +++ b/ui/lib/player.js
-@@ -73,11 +73,12 @@ module.exports = class Player extends Majiang.Player {
+@@ -73,11 +73,12 @@
          this._show_button = false;
      }
 
@@ -736,7 +735,7 @@ index 8434a5e..f6f74cf 100644
              if (! this._default_reply) this._default_reply = msg;
              this._node.mianzi.append(
                      this._mianzi(m, true)
-@@ -240,6 +241,9 @@ module.exports = class Player extends Majiang.Player {
+@@ -240,6 +241,9 @@
          if (gang_mianzi.length == 1) {
              this.set_button('gang', ()=>this.callback({fulou: gang_mianzi[0]}));
          }
@@ -746,7 +745,16 @@ index 8434a5e..f6f74cf 100644
 
          let peng_mianzi = this.get_peng_mianzi(this.shoupai, p);
          if (peng_mianzi.length == 1) {
-@@ -274,10 +278,10 @@ module.exports = class Player extends Majiang.Player {
+@@ -267,17 +271,18 @@
+
+     action_fulou(fulou) {
+         if (fulou.l != this._menfeng) return this.callback();
+-        if (fulou.m.match(/^[mpsz]\d{4}/)) return this.callback();
++        if (fulou.m.match(/^[mpsz]\d{4}/)
++            || Majiang.AWS.decodeKan(fulou.m)?.kind === 'open') return this.callback();
+
+         this.show_button(()=>this.select_dapai());
+     }
 
      action_gang(gang) {
          if (gang.l == this._menfeng) return this.callback();
@@ -759,6 +767,148 @@ index 8434a5e..f6f74cf 100644
 
          if (this.allow_hule(this.shoupai, p, true)) {
              this.set_button('rong', ()=>this.callback({hule: '-'}));
+diff --git a/ui/lib/paipu.js b/ui/lib/paipu.js
+--- a/ui/lib/paipu.js
++++ b/ui/lib/paipu.js
+@@ -405,7 +405,7 @@
+         if (! this._redo) {
+             this._redo = true;
+             let m = data.fulou.m.replace(/0/,'5');
+-            if      (m.match(/^[mpsz](\d)\1\1\1/))
++            if      (m.match(/^[mpsz](\d)\1\1\1/) || Majiang.AWS.decodeKan(m)?.kind === 'open')
+                                         this._view.say('gang', data.fulou.l);
+             else if (m.match(/^[mpsz](\d)\1\1/))
+                                         this._view.say('peng', data.fulou.l);
+@@ -657,7 +657,7 @@
+             if (this._autoplay) this.autoplay();
+             this._analyzer = this._open_analyzer({ kaiju: {
+                 id:     this._view.viewpoint,
+-                rule:   Majiang.rule(),
++                rule:   Majiang.rule(this._paipu.rule),
+                 title:  this._paipu.title,
+                 player: this._paipu.player,
+                 qijia:  this._paipu.qijia
+diff --git a/ui/lib/analyzer.js b/ui/lib/analyzer.js
+--- a/ui/lib/analyzer.js
++++ b/ui/lib/analyzer.js
+@@ -4,8 +4,10 @@
+ "use strict";
+
+ const AI = require('@kobalab/majiang-ai');
++const Majiang = require('@kobalab/majiang-core');
+
+ const Shoupai = require('./shoupai');
++const mianzi = require('./mianzi');
+
+ const { show, hide } = require('./fadein');
+
+@@ -21,6 +23,7 @@
+             r_dapai:   $('> .dapai   .row', root).eq(0),
+         };
+         this._pai  = pai;
++        this._mianzi = mianzi(pai);
+         this.close = callback;
+         this.action(kaiju);
+     }
+@@ -44,6 +47,50 @@
+         this._callback = null;
+     }
+
++    fulou(fulou) {
++        const kan = Majiang.AWS.decodeKan(fulou.m);
++        if (kan?.kind !== 'open') return super.fulou(fulou);
++        this.revealKanTiles(fulou.l, kan.tiles.slice(0, 3));
++        Majiang.Player.prototype.fulou.call(this, fulou);
++    }
++
++    gang(gang) {
++        const kan = Majiang.AWS.decodeKan(gang.m);
++        if (!kan) return super.gang(gang);
++        this.revealKanTiles(gang.l, kan.kind === 'added' ? kan.tiles.slice(3) : kan.tiles);
++        Majiang.Player.prototype.gang.call(this, gang);
++    }
++
++    revealKanTiles(player, tiles) {
++        // The called discard and the viewpoint's own tiles were already counted.
++        if (player !== this._menfeng) {
++            for (const tile of tiles) this._suanpai.decrease(tile);
++        }
++        this._eval_cache = {};
++    }
++
++    select_hule(data, hupai, info) {
++        const kan = Majiang.AWS.decodeKan(data?.m);
++        if (kan?.kind === 'closed') return false;
++        // Treat the added tile as the ron tile, with the original turn's direction.
++        if (kan?.kind === 'added') data = { l: data.l, p: kan.tiles[3] };
++        return super.select_hule(data, hupai, info);
++    }
++
++    select_gang(info) {
++        const selected = super.select_gang(info);
++        for (const row of info || []) {
++            const kan = Majiang.AWS.decodeKan(row.m);
++            if (kan) row.p = kan.kind === 'added' ? kan.tiles[3] : kan.tiles[0];
++        }
++        return selected;
++    }
++
++    xiangting(shoupai) {
++        if (Majiang.AWS.enabled(this._rule)) return Majiang.Util.xiangting(shoupai);
++        return super.xiangting(shoupai);
++    }
++
+     action_kaiju() { this.clear() }
+
+     action_qipai() {
+@@ -88,7 +135,7 @@
+     }
+
+     action_fulou(fulou) {
+-        if (fulou.l != this._menfeng) {
++        if (fulou.l != this._menfeng || Majiang.AWS.decodeKan(fulou.m)?.kind === 'open') {
+             this.redraw_shoupai([]);
+             return;
+         }
+@@ -106,6 +153,10 @@
+             return;
+         }
+         let info = [];
++        if (Majiang.AWS.decodeKan(gang.m)?.kind === 'closed') {
++            this.redraw_shoupai([]);
++            return;
++        }
+         if (this.select_hule(gang, true, info)) {
+             this.redraw_shoupai(info);
+             this.active(true);
+@@ -165,8 +216,10 @@
+                 $('.eval', row).text(i.ev.toFixed(2));
+             }
+             new Shoupai($('.shoupai', row), this._pai,
+-                        Majiang.Shoupai.fromString(i.shoupai)).redraw(true);
++                        Majiang.Shoupai.fromString(i.shoupai, Majiang.AWS.enabled(this._rule))).redraw(true);
++            const kan = Majiang.AWS.decodeKan(i.m);
+             let action = i.n_xiangting < 0                      ? '和了'
++                       : kan                                    ? kan.name
+                        : ! i.m                                  ? ''
+                        : i.m.match(/\d{4}/)                     ? 'カン'
+                        : i.m.replace(/0/,'5').match(/(\d)\1\1/) ? 'ポン'
+@@ -193,8 +246,13 @@
+             let row = this._node.r_dapai.clone()
+                                 .removeClass('selected')
+                                 .attr('data-dapai', i.m || i.p.slice(0,2));
+-            $('.p', row).empty().append(this._pai(i.p));
+-            if (i.m) $('.p', row).append($('<span>').text('カン'));
++            const kan = Majiang.AWS.decodeKan(i.m);
++            const tile = $('.p', row).empty();
++            if (kan) tile.append(this._mianzi(i.m));
++            else {
++                tile.append(this._pai(i.p));
++                if (i.m) tile.append($('<span>').text('カン'));
++            }
+             $('.xiangting', row).text(i.n_xiangting ? `${i.n_xiangting}向聴`
+                              : i.p.slice(-1) == '*' ? 'リーチ'
+                                                     : '聴牌');
 diff --git a/web/package.json b/web/package.json
 index 17cf4ec..2c975bd 100644
 --- a/web/package.json
@@ -771,6 +921,21 @@ index 17cf4ec..2c975bd 100644
      "webpack-cli": "^5.1.4"
    },
    "dependencies": {
+diff --git a/web/src/css/analyzer.styl b/web/src/css/analyzer.styl
+--- a/web/src/css/analyzer.styl
++++ b/web/src/css/analyzer.styl
+@@ -16,8 +16,10 @@
+             img
+                 vertical-align: middle
+             .p
+-                span
++                > span:not(.mianzi)
+                     margin-left: 0.5em
++                .mianzi
++                    mianzi-size: 35px
+             .xiangting
+                 padding: 0 1em
+                 text-align: center
 diff --git a/web/src/html/inc/title.pug b/web/src/html/inc/title.pug
 index 4989cf4..16ee10e 100644
 --- a/web/src/html/inc/title.pug

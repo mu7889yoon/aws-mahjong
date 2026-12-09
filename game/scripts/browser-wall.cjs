@@ -13,13 +13,14 @@ const others = [
     'm3 m5 m6 m9 p2 p4 p5 p7 p8 s4 s5 z4 z5',
 ];
 
-function fixture(rule, firstRound) {
-    const east = firstRound
+function fixture(rule, round) {
+    const east = round === 0
         ? 'm1 m2 m3 m4 m5 m6 p7 p8 p9 s3 s3 z1 z1'
         : 'm1 m2 m3 m4 m6 m7 m8 p2 p4 p5 p6 z1 z1';
-    const deals = [east, ...others].flatMap(hand => hand.split(' '));
-    const draws = firstRound ? ['p6'] : ['z3', 's8'];
-    const dead = firstRound ? ['s3'] : ['z2'];
+    const south = round === 1 ? 'm1 m2 m4 m5 m6 p3 s1 s2 s3 s7 z2 z2 z2' : others[0];
+    const deals = [east, south, ...others.slice(1)].flatMap(hand => hand.split(' '));
+    const draws = round === 0 ? ['p6'] : round === 1 ? ['s9'] : ['z3', 's8'];
+    const dead = [round === 0 ? 's3' : round === 1 ? 'm1' : 'z2'];
     const indicators = ['z6', 'p3'];
     const available = AWS.tiles.flatMap(tile => Array(4).fill(tile));
     for (const tile of [...deals, ...draws, ...dead, ...indicators]) {
@@ -45,6 +46,6 @@ Game.prototype.kaiju = function (dealer) {
 };
 Game.prototype.qipai = function (shan) {
     return qipai.call(this, AWS.enabled(this._rule) && !shan
-        ? fixture(this._rule, this.model.jushu === 0 && this.model.zhuangfeng === 0)
+        ? fixture(this._rule, this.model.jushu)
         : shan);
 };
