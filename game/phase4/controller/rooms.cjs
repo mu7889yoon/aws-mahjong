@@ -152,7 +152,7 @@ function microvm(Command, input) {
 function endpointHost(endpoint) {
     const host = String(endpoint ?? '').replace(/^https:\/\//, '');
     const suffix = '.lambda-microvm.' + env.AWS_REGION + '.on.aws';
-    if (!host.endsWith(suffix) || !/^mvm-[0-9a-f-]+$/.test(host.slice(0, -suffix.length))) {
+    if (!host.endsWith(suffix) || !/^(?:mvm-|microvm-)?[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(host.slice(0, -suffix.length))) {
         throw new Error('Unexpected MicroVM endpoint');
     }
     return host;
