@@ -40,6 +40,8 @@ function prepare() {
         git(root, ['apply', '--check', prefix, patch]);
         git(root, ['apply', prefix, patch]);
         cpSync(path.join(game, 'overlay'), staging, { recursive: true });
+        const catalog = path.join(root, 'site', 'src', 'content', 'versions', 'v2.0.1', 'yaku.json');
+        cpSync(catalog, path.join(staging, 'core', 'lib', 'aws', 'yaku.json'));
 
         // Only replace the generated workspaces after extraction and patching succeed.
         rmSync(target, { recursive: true, force: true });

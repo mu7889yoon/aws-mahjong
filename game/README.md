@@ -15,7 +15,7 @@ npm start
 [http://localhost:4615/netplay.html](http://localhost:4615/netplay.html) を開きます。4人で異なるプレーヤー名を登録し、同じルーム番号を入力します。1台で確認する場合は、Cookieを共有しない4つのブラウザプロファイルを利用してください。ルームを作った人が **AWS麻雀 v2.0.1** を選択して開始します。ポートは `PORT` 環境変数で指定できます。
 
 - `npm test` はAWS麻雀の役・点数・局進行に加え、電脳麻将の既存テストも実行します。
-- [公開ルール v2.0.1](https://mu7889yoon.github.io/aws-mahjong/v2.0.1/) に従います。役一覧は配布先から動的に読み込まず、コアにも同じ定義を同梱します。公開仕様に記載のないフリテンや特殊カンの入力方法は、[現行版の実装](https://github.com/mu7889yoon/riichi_advanced/tree/aws-mahjong) を参照しています。0点和了の際は積み棒による加点を行わず、供託は次の和了へ持ち越します。
+- [公開ルール v2.0.1](https://mu7889yoon.github.io/aws-mahjong/v2.0.1/) に従います。役一覧は [公開ルールと同じJSON](../site/src/content/versions/v2.0.1/yaku.json) を `npm run prepare:upstream` でコアに同梱します。公開仕様に記載のないフリテンや特殊カンの入力方法は、[現行版の実装](https://github.com/mu7889yoon/riichi_advanced/tree/aws-mahjong) を参照しています。0点和了の際は積み棒による加点を行わず、供託は次の和了へ持ち越します。
 - この段階では電脳麻将の牌画像を使います。AWS牌の生成と画面への組み込みは後続のPRで扱います。
 
 ### 固定牌山で4席を確認する
