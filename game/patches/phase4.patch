@@ -9,7 +9,7 @@
  
  let loaded;
  
-@@ -40,8 +42,8 @@
+@@ -40,9 +42,12 @@
          return new Majiang.UI.PaipuStat($('#stat'), paipu_list,
                          ()=>fadeIn($('body').attr('class','file')));
      };
@@ -18,12 +18,21 @@
 +    const storageKey = phase4 ? 'Majiang.netplay.' + base.split('/').pop() : 'Majiang.netplay';
 +    const file = new Majiang.UI.PaipuFile($('#file'), storageKey, viewer, stat);
      let sock, myuid;
++    const quickCpuKey = 'Majiang.quickCpu' + base;
++    let quickCpu = phase4 && sessionStorage.getItem(quickCpuKey) === '1';
++    let quickStartSent = false;
  
      function init() {
-@@ -57,18 +59,30 @@
+
+@@ -56,19 +61,34 @@
+         sock.on('START', start);
          sock.on('END', end);
          sock.on('ERROR', file.error);
-         sock.on('disconnect', ()=>hide($('#file .netplay form.room')));
+-        sock.on('disconnect', ()=>hide($('#file .netplay form.room')));
++        sock.on('disconnect', () => {
++            quickStartSent = false;
++            hide($('#file .netplay form.room'));
++        });
 +        if (phase4) {
 +            sock.on('connect_error', () => {
 +                if (myuid) return;
@@ -52,7 +61,7 @@
          fadeIn($('body').attr('class','file'));
          if (user.icon)
              $('#file .netplay img').attr('src', user.icon)
-@@ -93,7 +107,7 @@
+@@ -93,7 +113,7 @@
                                        .attr('title', user.uid);
              else           $('img', r).attr('src', src);
              $('.name', r).text(user.name);
@@ -61,7 +70,7 @@
                  show($('input[name="quit"]', r).on('click', ()=> {
                          sock.emit('ROOM', msg.room_no, user.uid);
                          return false;
-@@ -102,7 +116,23 @@
+@@ -102,7 +122,27 @@
              else              r.removeClass('offline');
              $('#room .room').append(r);
          }
@@ -79,6 +88,10 @@
 +                        .text(`CPUを${emptySeats}人入れて対局開始`));
 +                }
 +                else hide(startWithCpu);
++                if (quickCpu && !quickStartSent && msg.allowCpu && emptySeats === 3 && !hasOfflinePlayer) {
++                    quickStartSent = true;
++                    sock.emit('START', true);
++                }
 +            }
 +            else hide(submit.add(startWithCpu));
 +        }
@@ -86,7 +99,19 @@
              show($('#room select[name="rule"]'));
              show($('#room input[name="timer"]'));
              show($('#room input[type="submit"]'));
-@@ -145,14 +175,14 @@
+@@ -117,6 +157,11 @@
+     function start() {
+
+         const player = new Majiang.UI.Player($('#board'), pai, audio);
++        if (quickCpu) {
++            sessionStorage.removeItem(quickCpuKey);
++            quickCpu = false;
++        }
++        if (phase4) player.action_kaiju = () => player.callback();
+         player.view  = new Majiang.UI.Board($('#board .board'), pai, audio,
+                                                 player.model);
+
+@@ -145,14 +190,14 @@
                      sock.emit('GAME', reply);
                      seq = msg.seq + 1;
                  });
@@ -103,7 +128,7 @@
                      for (let data of log) {
                          player.action(data);
                      }
-@@ -163,6 +193,7 @@
+@@ -163,6 +208,7 @@
      }
  
      function end(paipu) {
@@ -111,7 +136,7 @@
          sock.removeAllListeners('GAME');
          fadeIn($('body').attr('class','file'));
          file.redraw();
-@@ -183,7 +214,12 @@
+@@ -183,7 +229,12 @@
          sock.emit('ROOM', room);
          return false;
      });
@@ -124,11 +149,20 @@
          let room = $('input[name="room_no"]', $(ev.target)).val();
  
          let rule = $('select[name="rule"]', $(ev.target)).val();
-@@ -206,7 +242,7 @@
-     $(window).on('load', ()=>setTimeout(init, 500));
-     if (loaded) $(window).trigger('load');
+@@ -203,10 +254,13 @@
+
+     $(window).on('resize', ()=>scale($('#board'), $('#space')));
  
+-    $(window).on('load', ()=>setTimeout(init, 500));
+-    if (loaded) $(window).trigger('load');
+-
 -    $('#title .login form').each(function(){
++    if (quickCpu) init();
++    else {
++        $(window).on('load', ()=>setTimeout(init, 500));
++        if (loaded) $(window).trigger('load');
++    }
++
 +    if (!phase4) $('#title .login form').each(function(){
          let method = $(this).attr('method')
          let url    = $(this).attr('action');

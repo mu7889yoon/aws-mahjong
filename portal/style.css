@@ -23,6 +23,7 @@ h1 { margin: .35em 0; line-height: 1.15; font-size: clamp(2.25rem, 6vw, 3.8rem);
 p { line-height: 1.7; }
 .version { color: var(--accent); font-size: .9rem; font-weight: 700; }
 .message, .status { color: #375248; }
+.start-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
 .panel { padding: 1rem; border: 1px solid var(--border); border-radius: .5rem; background: #fff; margin: 1.5rem 0; }
 
 button, input, .action { font: inherit; }

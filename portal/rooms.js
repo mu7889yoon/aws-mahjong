@@ -11,17 +11,21 @@ const statuses = new Map([
 
 const get = (id) => document.getElementById(id);
 const match = roomPath.exec(window.location.pathname);
+const createButtons = [...document.querySelectorAll('#home button')];
+const createMessage = get('create-message');
+let creationKey;
 
 if (match) showRoom(match[1]);
 else get('home').hidden = false;
 
-let creationKey;
-get('create').addEventListener('click', async () => {
-    const button = get('create');
-    if (button.disabled) return;
+get('create').addEventListener('click', () => createRoom(false));
+get('quick-cpu')?.addEventListener('click', () => createRoom(true));
 
-    button.disabled = true;
-    get('create-message').textContent = '部屋を作成しています…';
+async function createRoom(quickCpu) {
+    if (createButtons.some((button) => button.disabled)) return;
+    createButtons.forEach((button) => { button.disabled = true; });
+    createMessage.textContent = '部屋を作成しています…';
+    let leaving = false;
     try {
         creationKey ??= crypto.randomUUID();
         const response = await fetch('/api/rooms', {
@@ -30,20 +34,82 @@ get('create').addEventListener('click', async () => {
             signal: AbortSignal.timeout(30_000),
         });
         if (response.status === 429) {
-            get('create-message').textContent = '作成上限に達しました。時間をおいてお試しください。';
+            createMessage.textContent = '作成上限に達しました。時間をおいてお試しください。';
+            return;
+        }
+        if (response.status === 410) {
+            creationKey = undefined;
+            createMessage.textContent = '部屋の有効期限が切れました。もう一度お試しください。';
             return;
         }
         if (!response.ok) throw new Error('Room creation failed');
-        const { id } = await response.json();
+        const { id, status } = await response.json();
         const path = '/r/' + id;
         if (!roomPath.test(path)) throw new Error('Invalid room ID');
-        window.location.assign(path);
+
+        if (quickCpu) {
+            createMessage.textContent = 'CPU対局を準備しています…';
+            const ready = await waitForRoom(id, status);
+            if (ready === 'starting') {
+                createMessage.textContent = '部屋の準備に時間がかかっています。もう一度お試しください。';
+                return;
+            }
+            if (ready !== 'ready' && ready !== 'playing') {
+                creationKey = undefined;
+                createMessage.textContent = ready === 'failed'
+                    ? '部屋を起動できませんでした。もう一度お試しください。'
+                    : '部屋の有効期限が切れました。もう一度お試しください。';
+                return;
+            }
+
+            createMessage.textContent = '卓に接続しています…';
+            sessionStorage.setItem('Majiang.quickCpu' + path, '1');
+            const join = get('quick-join');
+            join.action = path + '/server/auth/';
+            join.submit();
+        } else {
+            window.location.assign(path);
+        }
+        leaving = true;
     } catch {
-        get('create-message').textContent = '部屋の作成を確認できませんでした。もう一度お試しください。';
+        createMessage.textContent = '部屋に接続できませんでした。もう一度お試しください。';
     } finally {
-        button.disabled = false;
+        if (!leaving) createButtons.forEach((button) => { button.disabled = false; });
     }
+}
+
+window.addEventListener('pageshow', (event) => {
+    if (!event.persisted) return;
+    creationKey = undefined;
+    createButtons.forEach((button) => { button.disabled = false; });
+    createMessage.textContent = '';
 });
+
+async function roomStatus(id) {
+    const response = await fetch('/api/rooms/' + id, {
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(10_000),
+    });
+    if (response.status === 404 || response.status === 410) return null;
+    if (!response.ok) throw new Error('Room lookup failed');
+    const { status } = await response.json();
+    if (!statuses.has(status)) throw new Error('Invalid room status');
+    return status;
+}
+
+async function waitForRoom(id, status) {
+    const deadline = Date.now() + 125_000;
+    while (status === 'starting' && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        try {
+            status = await roomStatus(id);
+        } catch {
+            // The room controller may still be reconciling a launch. Keep the same room.
+        }
+    }
+    return status;
+}
 
 function showRoom(id) {
     const path = '/r/' + id;
@@ -71,21 +137,12 @@ function showRoom(id) {
     async function refresh() {
         let delay = 5000;
         try {
-            const response = await fetch('/api/rooms/' + id, {
-                cache: 'no-store',
-                headers: { Accept: 'application/json' },
-                signal: AbortSignal.timeout(10_000),
-            });
-            if (response.status === 404 || response.status === 410) {
+            const status = await roomStatus(id);
+            if (status === null) {
                 get('room-status').textContent = '部屋が見つからないか、有効期限が切れました。';
                 get('share').hidden = join.hidden = table.hidden = true;
                 return;
             }
-            if (!response.ok) throw new Error('Room lookup failed');
-
-            const { status } = await response.json();
-            if (!statuses.has(status)) throw new Error('Invalid room status');
-
             get('room-status').textContent = statuses.get(status);
             get('share').hidden = status === 'finished' || status === 'failed';
             join.hidden = status !== 'ready';
