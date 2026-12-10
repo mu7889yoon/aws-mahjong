@@ -1,0 +1,68 @@
+'use strict';
+
+const { DynamoDBClient, GetItemCommand } = require('@aws-sdk/client-dynamodb');
+
+const db = new DynamoDBClient({ region: '${region}', maxAttempts: 2 });
+const tableName = '${table}';
+const roomPath = /^\/r\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\/server(\/(?:auth\/|logout|socket\.io\/)?)$/;
+const microvmDomain = /^(?:mvm-|microvm-)?[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.lambda-microvm\.${region}\.on\.aws$/;
+
+function respond(status) {
+    return {
+        status,
+        headers: { 'cache-control': [{ key: 'Cache-Control', value: 'no-store' }] },
+    };
+}
+
+exports.handler = async (event) => {
+    const request = event.Records[0].cf.request;
+    const match = roomPath.exec(request.uri);
+    if (!match) return respond('404');
+
+    const [, roomId, path] = match;
+    let route;
+    try {
+        ({ Item: route } = await db.send(new GetItemCommand({
+            TableName: tableName,
+            Key: { pk: { S: 'ROUTE#' + roomId } },
+            ConsistentRead: true,
+            ProjectionExpression: 'domainName, originToken, serveUntil',
+        })));
+    } catch (error) {
+        console.error('Room route lookup failed', error.name);
+        return respond('503');
+    }
+
+    if (!route) return respond('404');
+    const serveUntil = Number(route.serveUntil?.N);
+    if (!Number.isSafeInteger(serveUntil) || serveUntil <= Date.now() / 1000) {
+        return respond('410');
+    }
+
+    const domainName = route.domainName?.S;
+    const token = route.originToken?.S;
+    if (!domainName || !microvmDomain.test(domainName) || !token || /[\r\n]/.test(token)) {
+        console.error('Invalid room route');
+        return respond('503');
+    }
+
+    request.uri = '/server' + path;
+    delete request.headers['x-mahjong-api-origin'];
+    delete request.headers['x-aws-proxy-auth'];
+    request.headers.host = [{ key: 'Host', value: domainName }];
+    request.origin = {
+        custom: {
+            domainName,
+            port: 443,
+            protocol: 'https',
+            path: '',
+            sslProtocols: ['TLSv1.2'],
+            readTimeout: 30,
+            keepaliveTimeout: 5,
+            customHeaders: {
+                'x-aws-proxy-auth': [{ key: 'X-aws-proxy-auth', value: token }],
+            },
+        },
+    };
+    return request;
+};

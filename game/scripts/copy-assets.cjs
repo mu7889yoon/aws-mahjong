@@ -2,9 +2,14 @@
 
 const { cpSync, mkdirSync, readFileSync } = require('node:fs');
 const path = require('node:path');
+const { createRequire } = require('node:module');
 
 const root = path.resolve(__dirname, '..');
 const destination = path.join(root, '.build', 'web', 'dist');
+const serverRequire = createRequire(require.resolve('@kobalab/majiang-server/package.json'));
+const socketIo = path.dirname(serverRequire.resolve('socket.io'));
+cpSync(path.resolve(socketIo, '../client-dist/socket.io.min.js'), path.join(destination, 'js', 'socket.io.min.js'));
+
 const notices = path.join(destination, 'licenses');
 mkdirSync(notices, { recursive: true });
 for (const component of ['core', 'ui', 'web']) {

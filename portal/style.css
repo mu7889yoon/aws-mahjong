@@ -1,0 +1,101 @@
+:root {
+  color-scheme: light;
+  background: #000;
+  color: #fff;
+  font-family: Century, "Hiragino Mincho ProN", "Yu Mincho", serif;
+  --menu-font: Verdana, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+  --primary: #00f;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; padding-inline: 1rem; }
+[hidden] { display: none !important; }
+
+nav {
+  max-width: 50rem;
+  margin: auto;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: .45rem;
+  font: .75rem var(--menu-font);
+}
+
+nav a { color: inherit; text-decoration: none; padding-block: .375rem; }
+nav a:hover { text-decoration: underline; }
+
+main {
+  width: min(100%, 40.5rem);
+  margin: clamp(1.5rem, 4vw, 1.75rem) auto;
+  padding: .25rem clamp(1rem, 3vw, 1.5rem) 1.5rem;
+  border-radius: 5px;
+  background: #fff;
+  color: #000;
+  text-align: center;
+}
+
+h1 { margin: 0; }
+h1 img { display: block; width: min(100%, 37.5rem); height: auto; margin: auto; }
+h2 { margin: 1.25rem 0 .5rem; font-size: 1.25rem; }
+p { line-height: 1.6; }
+.version { margin: .5rem 0 1rem; font: 1rem/1.5 Georgia, "Hiragino Mincho ProN", "Yu Mincho", serif; }
+.message, #copy-message { color: #555; font: .875rem/1.6 var(--menu-font); }
+#create-message, #copy-message { margin: .75rem 0 0; }
+#create-message:empty, #copy-message:empty { margin: 0; }
+#room-status { margin: 0 0 1rem; }
+
+.start-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .5rem;
+}
+
+.start-actions button { min-width: 10rem; min-height: 2.75rem; }
+.panel {
+  max-width: 27rem;
+  margin: 0 auto;
+  padding-block: .875rem;
+  border-top: 1px solid #ccc;
+  text-align: left;
+  font-family: var(--menu-font);
+}
+
+button, input, .action { font: 1rem var(--menu-font); }
+button, .action {
+  display: inline-block;
+  padding: .5rem .875rem;
+  border: 1px solid #888;
+  border-radius: 4px;
+  background: #ddd;
+  color: #000;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+button:not(:disabled):hover, .action:hover { background: #ccc; }
+.primary { border-color: var(--primary); background: var(--primary); color: #fff; }
+button.primary:not(:disabled):hover { border-color: #0000b3; background: #0000b3; }
+button:disabled { opacity: .65; cursor: wait; }
+
+input:not([type="hidden"]) {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  padding: .5rem;
+  border: 1px solid #888;
+  border-radius: 4px;
+  background: #fff;
+  color: #000;
+}
+
+label { display: block; font-size: .875rem; margin-bottom: .375rem; }
+.copy-row { display: flex; gap: .5rem; }
+.copy-row button { flex-shrink: 0; }
+#invite { font: .875rem Menlo, Consolas, monospace; }
+#join button { margin-top: .625rem; }
+:focus-visible { outline: 2px solid #4d78ff; outline-offset: 3px; }
+
+@media (max-width: 26rem) {
+  .start-actions { flex-direction: column; align-items: stretch; }
+}
