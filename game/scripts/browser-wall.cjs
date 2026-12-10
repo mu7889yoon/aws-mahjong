@@ -19,7 +19,8 @@ function fixture(rule, round) {
         : 'm1 m2 m3 m4 m6 m7 m8 p2 p4 p5 p6 z1 z1';
     const south = round === 1 ? 'm1 m2 m4 m5 m6 p3 s1 s2 s3 s7 z2 z2 z2' : others[0];
     const deals = [east, south, ...others.slice(1)].flatMap(hand => hand.split(' '));
-    const draws = round === 0 ? ['p6'] : round === 1 ? ['s9'] : ['z3', 's8'];
+    // East 4 draws a second six pin so the browser can distinguish both discards.
+    const draws = [['p6'], ['s9'], ['z3', 's8'], ['p6', 's8']][round];
     const dead = [round === 0 ? 's3' : round === 1 ? 'm1' : 'z2'];
     const indicators = ['z6', 'p3'];
     const available = AWS.tiles.flatMap(tile => Array(4).fill(tile));

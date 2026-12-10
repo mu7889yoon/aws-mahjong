@@ -1,0 +1,177 @@
+diff --git a/ui/lib/board.js b/ui/lib/board.js
+index 402795e..f41e2c5 100644
+--- a/ui/lib/board.js
++++ b/ui/lib/board.js
+@@ -77,10 +77,11 @@ class Score {
+
+ module.exports = class Board {
+
+-    constructor(root, pai, audio, model) {
++    constructor(root, pai, audio, model, reorderHand = false) {
+         this._root  = root;
+         this._model = model;
+         this._pai   = pai;
++        this._reorderHand = reorderHand;
+         this._view  = {
+             score:   new Score($('.score', root), model),
+             shan:    null,
+@@ -150,8 +151,10 @@ module.exports = class Board {
+             let open = this._model.player_id[l] == this.viewpoint;
+             this._view.shoupai[l]
+                     = new Shoupai(show($(`.shoupai.${c}`, this._root)),
+-                                    this._pai, this._model.shoupai[l])
+-                        .redraw(open || this.open_shoupai).adjust();
++                                    this._pai, this._model.shoupai[l],
++                                    open || this.open_shoupai,
++                                    open && this._reorderHand)
++                        .redraw().adjust();
+
+             this._view.he[l]
+                     = new He(show($(`.he.${c}`, this._root)),
+diff --git a/ui/lib/player.js b/ui/lib/player.js
+index a1099ec..8048c2f 100644
+--- a/ui/lib/player.js
++++ b/ui/lib/player.js
+@@ -116,7 +116,7 @@ module.exports = class Player extends Majiang.Player {
+         }
+
+         setSelector($('.pai[tabindex]', this._node.dapai),
+-                    'dapai', {focus: -1});
++                    'dapai', {focus: -1, domOrder: true});
+     }
+
+     clear_dapai() {
+diff --git a/ui/lib/selector.js b/ui/lib/selector.js
+index 63a3a19..d130281 100644
+--- a/ui/lib/selector.js
++++ b/ui/lib/selector.js
+@@ -13,7 +13,7 @@ function setSelector(list, namespace, param = {}) {
+
+     let opt = {
+         confirm: 'Enter', prev: 'ArrowLeft', next: 'ArrowRight',
+-        tabindex: 0, focus: 0, touch: true
++        tabindex: 0, focus: 0, touch: true, domOrder: false
+     };
+     Object.assign(opt, param);
+
+@@ -54,6 +54,11 @@ function setSelector(list, namespace, param = {}) {
+     if (opt.prev || prev.next) {
+         $(window).on('keydown' + namespace, (ev)=>{
+             if (debug) console.log(c, ev.type+namespace, ev.key, i);// for DEBUG
++            if (opt.domOrder && (ev.key == opt.prev || ev.key == opt.next)) {
++                const focused = i == null ? null : list[i];
++                list = $($.uniqueSort(list.get()));
++                if (focused) i = list.index(focused);
++            }
+             if (ev.key == opt.prev) {
+                 i = (i == null) ? len - 1 :
+                     (i <=    0) ?       0 : i - 1;
+diff --git a/ui/lib/shoupai.js b/ui/lib/shoupai.js
+index 6a03b9a..9146c11 100644
+--- a/ui/lib/shoupai.js
++++ b/ui/lib/shoupai.js
+@@ -6,10 +6,11 @@
+ const $ = require('jquery');
+
+ const mianzi = require('./mianzi');
++const handOrder = require('./hand-order');
+
+ module.exports = class Shoupai {
+
+-    constructor(root, pai, shoupai, open) {
++    constructor(root, pai, shoupai, open, reorder = false) {
+
+         this._node = {
+             root:    root,
+@@ -20,15 +21,18 @@ module.exports = class Shoupai {
+         this._mianzi  = mianzi(pai);
+         this._shoupai = shoupai;
+         this._open    = open;
++        this._handOrder = reorder ? handOrder(this._node.bingpai[0]) : null;
+     }
+
+     redraw(open) {
+
+         if (open != null) this._open = open;
+
+-        this._node.bingpai.attr('aria-label', '手牌');
++        const zimo = this._shoupai._zimo;
++        const order = this._handOrder?.beforeRedraw(zimo);
++        const reorder = this._open && this._handOrder;
++        this._node.bingpai.attr('aria-label', reorder ? '手牌（横にドラッグして並べ替え）' : '手牌');
+         this._node.bingpai.empty();
+-        let zimo = this._shoupai._zimo
+         for (let s of ['m','p','s','z']) {
+             let bingpai = this._shoupai._bingpai[s];
+             let n_hongpai = bingpai[0];
+@@ -54,6 +58,11 @@ module.exports = class Shoupai {
+                                                : this._pai('_')));
+         }
+
++        if (reorder) {
++            $('.pai', this._node.bingpai).addClass('hand-reorderable');
++            this._handOrder.afterRedraw(order);
++        }
++
+         this._node.fulou.empty();
+         for (let m of this._shoupai._fulou) {
+             this._node.fulou.append(this._mianzi(m));
+@@ -86,8 +95,9 @@ module.exports = class Shoupai {
+         }
+         if (! dapai.length) {
+             if (this._open) {
+-                dapai = $(`.pai[data-pai="${p.slice(0,2)}"]`,
+-                          this._node.bingpai).eq(0);
++                dapai = $(`.pai[data-pai="${p.slice(0,2)}"]`, this._node.bingpai);
++                if (dapai.length > 1) dapai = dapai.not('.zimo .pai');
++                dapai = dapai.eq(0);
+             }
+             else {
+                 dapai = $('.pai', this._node.bingpai);
+diff --git a/web/src/css/board.styl b/web/src/css/board.styl
+--- a/web/src/css/board.styl
++++ b/web/src/css/board.styl
+@@ -28,6 +28,17 @@
+     > *
+         position: absolute
+         transform-origin: 0% 0%
++    > .shoupai.main .bingpai .hand-reorderable
++        touch-action: pan-y pinch-zoom
++        -webkit-touch-callout: none
++        &:not([role="button"])
++            cursor: grab
++        &.hand-dragging
++            cursor: grabbing
++            opacity: 0.8
++            position: relative
++            z-index: 1
++            transform: translate(var(--hand-drag-x, 0px), -14%)
+     .score
+         border-radius: 4px
+         background: #111
+diff --git a/web/src/js/index.js b/web/src/js/index.js
+index 72ba33f..53ceee6 100644
+--- a/web/src/js/index.js
++++ b/web/src/js/index.js
+@@ -52,7 +52,7 @@ $(function(){
+         }
+         game = new Majiang.Game(players, end, rule);
+         game.view = new Majiang.UI.Board($('#board .board'),
+-                                        pai, audio, game.model);
++                                        pai, audio, game.model, true);
+
+         $('#board .controller').removeClass('paipu')
+         $('body').attr('class','board');
+diff --git a/web/src/js/netplay.js b/web/src/js/netplay.js
+index 99de114..6d6293b 100644
+--- a/web/src/js/netplay.js
++++ b/web/src/js/netplay.js
+@@ -163,7 +163,7 @@ $(function(){
+         }
+         if (phase4) player.action_kaiju = () => player.callback();
+         player.view  = new Majiang.UI.Board($('#board .board'), pai, audio,
+-                                                player.model);
++                                                player.model, true);
+
+         const gameCtl = new Majiang.UI.GameCtl($('#board'), 'Majiang.pref',
+                                                 null, player, player._view);
