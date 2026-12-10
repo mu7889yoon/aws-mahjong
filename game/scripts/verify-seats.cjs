@@ -7,6 +7,7 @@ async page => {
     const timeout = 10000;
     const errors = [];
     const board = '#board > .board';
+    const hand = board + ' > .shoupai.main .bingpai';
 
     function assert(condition, message) {
         if (!condition) throw new Error(message);
@@ -45,6 +46,39 @@ async page => {
         await discard.or(pass).first().waitFor({ timeout });
         if (await pass.isVisible()) await pass.click();
         await discard.click({ timeout });
+    }
+
+    async function moveTile(tab, source, target, { touch, before = false, cancel = false } = {}) {
+        const from = await source.boundingBox();
+        const to = await target.boundingBox();
+        assert(from && to, 'Cannot drag tiles that are outside the hand');
+        const x = from.x + from.width / 2;
+        const y = from.y + from.height / 2;
+        const targetX = to.x + to.width * (before ? 0.25 : 0.75);
+
+        if (touch) {
+            await touch.send('Input.dispatchTouchEvent', {
+                type: 'touchStart', touchPoints: [{ x, y }],
+            });
+            for (let step = 1; step <= 8; step++) {
+                await touch.send('Input.dispatchTouchEvent', {
+                    type: 'touchMove', touchPoints: [{ x: x + (targetX - x) * step / 8, y }],
+                });
+            }
+            await touch.send('Input.dispatchTouchEvent', {
+                type: cancel ? 'touchCancel' : 'touchEnd', touchPoints: [],
+            });
+        }
+        else {
+            await tab.mouse.move(x, y);
+            await tab.mouse.down();
+            await tab.mouse.move(targetX, y, { steps: 8 });
+            await tab.mouse.up();
+        }
+    }
+
+    function handTiles(tab) {
+        return tab.locator(hand + ' .pai').evaluateAll(tiles => tiles.map(tile => tile.dataset.pai));
     }
 
     async function skipOptionalCalls(excluded) {
@@ -163,12 +197,16 @@ async page => {
         await legacy.locator('#board > .analyzer .shoupai .row').first().waitFor({ timeout });
         await legacy.keyboard.press('ArrowDown'); // First draw.
         await legacy.locator(`${board} > .shoupai .zimo .pai:visible`).first().waitFor({ timeout });
+        assert(await legacy.locator(hand + ' .hand-reorderable').count() === 0,
+            'Replay tiles should keep their original controls');
         await legacy.close();
     }
 
     try {
         for (let seat = 0; seat < 4; seat++) {
-            const context = await browser.newContext({ viewport: { width: 1024, height: 800 } });
+            const context = await browser.newContext({
+                viewport: { width: 1024, height: 800 }, hasTouch: true,
+            });
             contexts.push(context);
             const tab = await context.newPage();
             seats.push({ tab, messages: [] });
@@ -211,17 +249,51 @@ async page => {
             const south = starters.findIndex(data => data.id === (initialDealer + round + 1) % 4);
             const winner = round === 1 ? south : dealer;
             if (round === 0) {
-                await checkTiles(seats[dealer].tab.locator(`${board} > .shoupai.main .bingpai .pai`));
-                await checkTiles(seats[dealer].tab.locator(`${board} > .score .shan .pai`));
+                const tab = seats[dealer].tab;
+                const tiles = tab.locator(hand + ' .pai');
+                await checkTiles(tiles);
+                await checkTiles(tab.locator(`${board} > .score .shan .pai`));
+                await moveTile(tab, tiles.first(), tiles.nth(3));
+                assert((await handTiles(tab)).slice(0, 4).join(',') === 'm2,m3,m4,m1',
+                    'A desktop drag should move the tile without clicking another action');
                 await click(dealer, '#board .player-button .gang');
                 await Promise.all(seats.map(async ({ tab }, seat) => {
                     await firstEvent(seat, 'gang', data => data.m.startsWith('@') && /p6/.test(data.m));
                     await checkMeld(tab, 'CI/CDカン', 'p6,p7,p8,p9');
                 }));
+                await firstEvent(dealer, 'gangzimo', data => data.l === 0);
+                assert((await handTiles(tab)).slice(0, 4).join(',') === 'm2,m3,m4,m1',
+                    'The manual order should survive a concealed kan and its replacement draw');
                 await click(dealer, '#board .player-button .zimo');
             }
             else if (round === 1) {
-                await discardDraw(dealer, 's9');
+                const tab = seats[dealer].tab;
+                const mobile = await tab.context().newCDPSession(tab);
+                await mobile.send('Emulation.setDeviceMetricsOverride', {
+                    width: 390, height: 844, deviceScaleFactor: 2, mobile: true,
+                });
+                const drawn = tab.locator(hand + ' .zimo .pai[data-pai="s9"][tabindex]');
+                const pass = tab.locator('#board .player-button .cansel:visible');
+                await drawn.or(pass).first().waitFor({ timeout });
+                if (await pass.isVisible()) await pass.click();
+                const first = tab.locator(hand + ' > .pai').first();
+                const original = await handTiles(tab);
+                await moveTile(tab, drawn, first, { touch: mobile, before: true, cancel: true });
+                assert((await handTiles(tab)).join(',') === original.join(','),
+                    'A cancelled touch should restore the hand order');
+                await drawn.tap({ timeout });
+                assert(await drawn.evaluate(tile => document.activeElement === tile),
+                    'A tap should focus the drawn tile before dragging it');
+                await moveTile(tab, drawn, first, { touch: mobile, before: true });
+                assert((await handTiles(tab))[0] === 's9',
+                    'A touch drag should move the drawn tile without discarding it');
+
+                await drawn.tap({ timeout });
+                assert(await drawn.count() === 1, 'The first tap should select the tile');
+                await drawn.tap({ timeout });
+                await firstEvent(dealer, 'dapai', data => data.l === 0 && data.p === 's9_');
+                await mobile.send('Emulation.clearDeviceMetricsOverride');
+                await mobile.detach();
                 await checkTiles(seats[dealer].tab.locator(`${board} > .he.main .pai[data-pai="s9"]`));
                 await click(south, '#board .player-button .gang');
                 await Promise.all(seats.map(async ({ tab }, seat) => {
@@ -234,7 +306,28 @@ async page => {
                 await click(south, '#board .player-button .zimo');
             }
             else {
-                await discardDraw(dealer, 'z3');
+                if (round === 2) await discardDraw(dealer, 'z3');
+                else {
+                    const tab = seats[dealer].tab;
+                    const drawn = tab.locator(hand + ' .zimo .pai[data-pai="p6"][tabindex]');
+                    const pass = tab.locator('#board .player-button .cansel:visible');
+                    await drawn.or(pass).first().waitFor({ timeout });
+                    if (await pass.isVisible()) await pass.click();
+                    const first = tab.locator(hand + ' > .pai').first();
+                    await moveTile(tab, drawn, first, { before: true });
+                    assert((await handTiles(tab))[0] === 'p6', 'The drawn tile should be first');
+                    await drawn.focus();
+                    await tab.keyboard.press('ArrowRight');
+                    assert(await tab.locator(hand + ' .pai:focus').getAttribute('data-pai') === 'm1',
+                        'Keyboard selection should follow the visible order');
+
+                    await tab.locator(hand + ' > .pai[data-pai="p6"]').click({ timeout });
+                    await firstEvent(dealer, 'dapai', data => data.l === 0 && data.p === 'p6');
+                    await firstEvent(dealer, 'zimo', data => data.l === 1);
+                    assert((await handTiles(tab))[0] === 'p6'
+                        && await tab.locator(hand + ' .zimo').count() === 0,
+                        'The moved draw should keep its position after discarding the other copy');
+                }
                 await skipOptionalCalls([]);
                 await discardDraw(south, 's8');
                 await seats[dealer].tab.locator('#board .player-button .rong').waitFor({ timeout });

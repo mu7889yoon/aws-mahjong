@@ -14,6 +14,7 @@ npm start
 
 [http://localhost:4615/netplay.html](http://localhost:4615/netplay.html) を開きます。4人で異なるプレーヤー名を登録し、同じルーム番号を入力します。1台で確認する場合は、Cookieを共有しない4つのブラウザプロファイルを利用してください。ルームを作った人が **AWS麻雀 v2.0.1** を選択して開始します。ポートは `PORT` 環境変数で指定できます。
 
+- 対局中は、自分の手牌を横にドラッグして理牌できます。スマホでは牌に触れて横に動かします。並べ替えた位置はその局の間保持されます。
 - `npm test` はAWS麻雀の役・点数・局進行に加え、電脳麻将の既存テストも実行します。
 - [公開ルール v2.0.1](https://mu7889yoon.github.io/aws-mahjong/v2.0.1/) に従います。役一覧は [公開ルールと同じJSON](../site/src/content/versions/v2.0.1/yaku.json) を `npm run prepare:upstream` でコアに同梱します。公開仕様に記載のないフリテンや特殊カンの入力方法は、[現行版の実装](https://github.com/mu7889yoon/riichi_advanced/tree/aws-mahjong) を参照しています。0点和了の際は積み棒による加点を行わず、供託は次の和了へ持ち越します。
 - ビルドは [`output/denshi/`](../output/denshi/) の牌面34種（160×224px）と裏面、MITライセンスを配布物に同梱します。牌面を更新する場合は、[ルートのREADME](../README.md)の `--denshi` コマンドを使って同じディレクトリを更新します。
@@ -26,7 +27,7 @@ npm start
 PORT=4616 node -r ./game/scripts/browser-wall.cjs ./game/scripts/start.cjs --nowait
 ```
 
-別のターミナルで Playwright CLI を実行します。東1局のCI/CD暗槓、東2局のWebアプリケーション大明槓と嶺上ツモ、東4局までの符なし精算を確認できます。終了後は保存した牌譜を開き、両カンの表示と解析の残り牌数を確認します。
+別のターミナルで Playwright CLI を実行します。東1局のCI/CD暗槓、東2局のWebアプリケーション大明槓と嶺上ツモ、東4局までの符なし精算を確認できます。マウスとスマホ幅でのタッチによる理牌も検証します。終了後は保存した牌譜を開き、両カンの表示と解析の残り牌数を確認します。
 
 ```sh
 playwright-cli -s=aws-mahjong open http://127.0.0.1:4616/netplay.html
@@ -36,7 +37,7 @@ playwright-cli -s=aws-mahjong close
 
 ## 上流コードと差分
 
-電脳麻将の原版は `game/upstream/` のGitサブモジュールで参照します。親リポジトリのコミットが参照先を固定します。AWS麻雀の追加コードとテストは `game/overlay/`、上流ファイルへの変更は `game/patches/aws-mahjong.patch` でレビューできます。
+電脳麻将の原版は `game/upstream/` のGitサブモジュールで参照します。親リポジトリのコミットが参照先を固定します。AWS麻雀の追加コードとテストは `game/overlay/`、上流ファイルへの変更は `game/patches/` でレビューできます。
 
 `npm run prepare:upstream` は上流の固定コミットを `game/.build/` に展開し、差分と追加ファイルを反映します。サブモジュール内は元の状態のままです。サブモジュールの固定先、パッチ、追加ファイルを更新したときはもう一度このコマンドを実行します。
 

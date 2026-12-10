@@ -36,7 +36,7 @@ function prepare() {
         }
 
         const prefix = '--directory=' + path.relative(root, staging);
-        for (const name of ['aws-mahjong.patch', 'phase4.patch']) {
+        for (const name of ['aws-mahjong.patch', 'phase4.patch', 'hand-order.patch']) {
             const patch = path.join(game, 'patches', name);
             git(root, ['apply', '--check', prefix, patch]);
             git(root, ['apply', prefix, patch]);
