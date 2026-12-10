@@ -3,26 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>AWS麻雀 対局ポータル</title>
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/portal/style.css">
+  <title>AWS麻雀 · ネット対戦</title>
+  <link rel="icon" href="/play/img/icon.png">
+  <link rel="stylesheet" href="/portal/style.css?v=2">
   <script src="/portal/rooms.js?v=2" defer></script>
 </head>
 <body>
-  <header class="site-header">
-    <nav aria-label="メインナビゲーション">
-      <a class="brand" href="/">AWS麻雀</a>
-      <a href="/rules/v2.0.1/rule/">ルール</a>
-    </nav>
-  </header>
+  <nav aria-label="メインナビゲーション">
+    <a href="/">対局トップ</a>
+    <span aria-hidden="true">|</span>
+    <a href="/rules/v2.0.1/rule/">ルール</a>
+  </nav>
   <main>
+    <h1><img src="/play/img/logo.png" width="1160" height="300" alt="電脳麻将"></h1>
+    <p class="version">AWS麻雀 v2.0.1 · ネット対戦</p>
+
     <section id="home" hidden>
-      <p class="version">AWS麻雀 v2.0.1</p>
-      <h1>オンライン対局</h1>
-      <p>CPU 3人とすぐに対局するか、部屋を作って友だちを招待できます。</p>
       <div class="start-actions">
-        <button id="quick-cpu" type="button">すぐCPUと対局</button>
-        <button id="create" type="button" class="secondary">部屋を作る</button>
+        <button id="quick-cpu" type="button" class="primary">すぐCPUと対局</button>
+        <button id="create" type="button">部屋を作る</button>
       </div>
       <p id="create-message" class="message" role="status"></p>
       <form id="quick-join" method="post" hidden>
@@ -30,15 +29,14 @@
       </form>
     </section>
     <section id="room" hidden>
-      <p class="version">AWS麻雀 v2.0.1</p>
-      <h1>対局部屋</h1>
-      <p id="room-status" class="status" role="status">部屋の状態を確認しています…</p>
+      <h2>対局部屋</h2>
+      <p id="room-status" class="message" role="status">部屋の状態を確認しています…</p>
 
       <div id="share" class="panel" hidden>
         <label for="invite">招待URL</label>
         <div class="copy-row">
           <input id="invite" type="url" readonly>
-          <button id="copy" type="button" class="secondary">コピー</button>
+          <button id="copy" type="button">コピー</button>
         </div>
         <p id="copy-message" role="status"></p>
       </div>
@@ -47,7 +45,7 @@
         <p id="join-message" role="alert" hidden>現在は空いている席がありません。</p>
         <label for="name">プレーヤー名</label>
         <input id="name" name="name" maxlength="24" required>
-        <button type="submit">入室する</button>
+        <button type="submit" class="primary">入室する</button>
       </form>
       <a id="table" class="action" hidden>卓に戻る</a>
     </section>
