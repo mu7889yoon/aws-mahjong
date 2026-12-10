@@ -47,12 +47,13 @@ jobs:
       - name: Check room runtime and controller
         run: |
           node --check phase4/server.cjs
+          node --test phase4/cpu-seat.test.cjs
           npm --prefix phase4/controller ci --omit=dev
           node --check phase4/controller/rooms.cjs
       - name: Package Phase 4 game
         if: github.event_name != 'pull_request'
         run: |
-          zip -qr phase4/image.zip package.json package-lock.json .build phase4/server.cjs \
+          zip -qr phase4/image.zip package.json package-lock.json .build phase4/server.cjs phase4/cpu-seat.cjs \
             -x '.build/*/node_modules/*' '.build/web/dist/*'
           zip -jq phase4/image.zip phase4/Dockerfile
           cd phase4/controller

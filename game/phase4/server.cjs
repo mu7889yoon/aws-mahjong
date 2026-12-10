@@ -11,6 +11,7 @@ const { Server } = upstream('socket.io');
 const UpstreamGame = upstream('./lib/game');
 const Majiang = upstream('@kobalab/majiang-core');
 const presets = require('../.build/web/src/js/conf/rule.json');
+const { CpuSeat } = require('./cpu-seat.cjs');
 
 const ROOM_ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const HOOK_PATH = '/aws/lambda-microvms/runtime/v1';
@@ -20,6 +21,13 @@ class ReconnectableGame extends UpstreamGame {
     stop() {
         // Upstream pauses the game when its last socket leaves.
         super.stop();
+    }
+
+    disconnect(socket) {
+        super.disconnect(socket);
+        if (!this._players.some((seat) => seat && !(seat instanceof CpuSeat))) {
+            this.stop();
+        }
     }
 
     connect(socket) {
@@ -76,26 +84,28 @@ function roomServer({ secure = true } = {}) {
         const data = {
             room_no: config.id,
             hostUid: owner?.user.uid,
+            allowCpu: true,
             user: seated.map(({ user, socket }) => ({ ...user, offline: !socket })),
         };
         for (const entry of seated) entry.socket?.emit('ROOM', data);
     }
 
-    function start(socket) {
+    function start(socket, withCpu) {
         if (!host(socket.request) || state !== 'ready' || Date.now() >= config.waitUntil * 1000) {
             socket.emit('ERROR', 'この部屋では対局を開始できません');
             return;
         }
 
         const sockets = Array.from(players.values(), (entry) => entry.socket);
-        if (sockets.length !== 4 || sockets.some((entry) => !entry)) {
-            socket.emit('ERROR', '4人全員が接続するまでお待ちください');
+        if (sockets.some((entry) => !entry) || (!withCpu && sockets.length !== 4)) {
+            socket.emit('ERROR', '入室済みのプレーヤーがそろってから開始してください');
             return;
         }
 
+        const cpuSeats = Array.from({ length: 4 - sockets.length }, (_, index) => new CpuSeat(index + 1));
         const rule = Majiang.rule(presets['AWS麻雀 v2.0.1']);
         state = 'playing';
-        match = new ReconnectableGame(sockets, (paipu) => {
+        match = new ReconnectableGame([...sockets, ...cpuSeats], (paipu) => {
             replay = paipu;
             finishedAt = Math.floor(Date.now() / 1000);
             state = paipu ? 'finished' : 'failed';
@@ -184,7 +194,7 @@ function roomServer({ secure = true } = {}) {
         if (state === 'ready') broadcastRoom();
         if (state === 'finished') socket.emit('END', replay);
 
-        socket.on('START', () => start(socket));
+        socket.on('START', (withCpu) => start(socket, withCpu === true));
         socket.on('disconnect', () => {
             if (entry.socket !== socket) return;
             delete entry.socket;

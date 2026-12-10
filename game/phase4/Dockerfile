@@ -3,7 +3,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY .build/ .build/
 RUN npm ci --omit=dev
-COPY phase4/server.cjs phase4/server.cjs
+COPY phase4/server.cjs phase4/cpu-seat.cjs phase4/
 ENV NODE_ENV=production
 USER node
 EXPOSE 8080 9000
