@@ -1,0 +1,72 @@
+name: Phase 4 Rules
+
+on:
+  pull_request:
+    branches: [main, codex/replace]
+    paths:
+      - 'site/**'
+      - 'scripts/phase4-static-release.sh'
+      - '.github/workflows/phase4-rules.yaml'
+  push:
+    branches: [main, codex/replace]
+  workflow_dispatch:
+    inputs:
+      restore_release:
+        description: Restore this full Git SHA from the rules release bucket
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.event_name != 'push' || github.event.head_commit.message == 'Deploy Phase 4 rules'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: site/.node-version
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm --prefix site ci
+      - run: npm --prefix site test
+      - run: VITE_BASE_PATH=/rules/ npm --prefix site run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phase4-rules
+          path: site/dist/
+          include-hidden-files: true
+
+  deploy:
+    if: >-
+      (github.ref == 'refs/heads/codex/replace' || github.ref == 'refs/heads/main')
+      && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Deploy Phase 4 rules')
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: phase4-rules
+    concurrency:
+      group: phase4-rules
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: phase4-rules
+          path: site/dist
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ap-northeast-1
+      - name: Publish rules
+        env:
+          RESTORE_RELEASE: ${{ inputs.restore_release }}
+        run: bash scripts/phase4-static-release.sh rules site/dist "$RESTORE_RELEASE"

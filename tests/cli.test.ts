@@ -39,6 +39,11 @@ describe('parseArgs', () => {
       expect(options.format).toBe('png');
     });
 
+    it('--format gif を正しくパースする', () => {
+      const options = parseArgs(['--format', 'gif']);
+      expect(options.format).toBe('gif');
+    });
+
     it('--format svg,png を正しくパースする', () => {
       const options = parseArgs(['--format', 'svg,png']);
       expect(options.format).toBe('svg,png');
@@ -60,7 +65,7 @@ describe('parseArgs', () => {
     it('無効なformat値で有効な形式一覧が表示される (Requirements: 1.3)', () => {
       expect(() => parseArgs(['-f', 'bmp'])).toThrow('process.exit called');
       expect(mockConsoleError).toHaveBeenCalledWith(
-        expect.stringContaining('svg, png, svg,png')
+        expect.stringContaining('svg, png, gif, svg,png')
       );
     });
   });
@@ -84,6 +89,28 @@ describe('parseArgs', () => {
       expect(options.format).toBe('png');
     });
 
+    it('--denshi は専用出力先とGIF形式を選ぶ', () => {
+      const options = parseArgs(['--denshi']);
+      expect(options.denshi).toBe(true);
+      expect(options.format).toBe('gif');
+      expect(options.outputDir).toBe('./output/denshi');
+    });
+
+    it('--denshi は指定された出力先を維持する', () => {
+      const options = parseArgs(['--output', './mahjong-assets', '--denshi']);
+      expect(options.outputDir).toBe('./mahjong-assets');
+    });
+
+    it('--denshi と --format は併用できない', () => {
+      expect(() => parseArgs(['--denshi', '--format', 'gif'])).toThrow('process.exit called');
+      expect(mockConsoleError).toHaveBeenCalledWith(expect.stringContaining('--format と併用できません'));
+    });
+
+    it('--denshi と --scale は併用できない', () => {
+      expect(() => parseArgs(['--denshi', '--scale', '2'])).toThrow('process.exit called');
+      expect(mockConsoleError).toHaveBeenCalledWith(expect.stringContaining('--scale と併用できません'));
+    });
+
     it('--help フラグが正しく設定される', () => {
       const options = parseArgs(['--help']);
       expect(options.showHelp).toBe(true);
@@ -103,8 +130,9 @@ describe('printHelp', () => {
 
     const output = mockLog.mock.calls.map(call => call[0]).join('\n');
     expect(output).toContain('--format');
+    expect(output).toContain('--denshi');
     expect(output).toContain('-f');
-    expect(output).toContain('svg, png, svg,png');
+    expect(output).toContain('svg, png, gif, svg,png');
 
     mockLog.mockRestore();
   });
@@ -117,6 +145,7 @@ describe('printHelp', () => {
     const output = mockLog.mock.calls.map(call => call[0]).join('\n');
     expect(output).toContain('--format png');
     expect(output).toContain('--format svg,png');
+    expect(output).toContain('--denshi');
 
     mockLog.mockRestore();
   });

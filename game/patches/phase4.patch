@@ -1,0 +1,187 @@
+--- a/web/src/js/netplay.js
++++ b/web/src/js/netplay.js
+@@ -13,6 +13,8 @@
+ const preset = require('./conf/rule.json');
+ 
+ const base = location.pathname.replace(/\/[^\/]*?$/,'');
++
++const phase4 = /^\/r\/[0-9a-f-]{36}$/.test(base);
+ 
+ let loaded;
+ 
+@@ -40,9 +42,12 @@
+         return new Majiang.UI.PaipuStat($('#stat'), paipu_list,
+                         ()=>fadeIn($('body').attr('class','file')));
+     };
+-    const file = new Majiang.UI.PaipuFile($('#file'), 'Majiang.netplay',
+-                                            viewer, stat);
++    const storageKey = phase4 ? 'Majiang.netplay.' + base.split('/').pop() : 'Majiang.netplay';
++    const file = new Majiang.UI.PaipuFile($('#file'), storageKey, viewer, stat);
+     let sock, myuid;
++    const quickCpuKey = 'Majiang.quickCpu' + base;
++    let quickCpu = phase4 && sessionStorage.getItem(quickCpuKey) === '1';
++    let quickStartSent = false;
+ 
+     function init() {
+
+@@ -56,19 +61,34 @@
+         sock.on('START', start);
+         sock.on('END', end);
+         sock.on('ERROR', file.error);
+-        sock.on('disconnect', ()=>hide($('#file .netplay form.room')));
++        sock.on('disconnect', () => {
++            quickStartSent = false;
++            hide($('#file .netplay form.room'));
++        });
++        if (phase4) {
++            sock.on('connect_error', () => {
++                if (myuid) return;
++                $('body').attr('class', 'file');
++                file.redraw();
++                file.error('卓に接続できませんでした。保存済みの牌譜を開けます。');
++            });
++        }
+ 
+         hide($('#title .loading'));
+     }
+ 
+     function hello(user) {
+         if (! user) {
++            if (phase4) {
++                location.replace(base);
++                return;
++            }
+             $('body').attr('class','title');
+             show($('#title .login'));
+             return;
+         }
+         myuid = user.uid;
+-        show($('#file .netplay form'));
++        if (!phase4) show($('#file .netplay form'));
+         fadeIn($('body').attr('class','file'));
+         if (user.icon)
+             $('#file .netplay img').attr('src', user.icon)
+@@ -93,7 +113,7 @@
+                                       .attr('title', user.uid);
+             else           $('img', r).attr('src', src);
+             $('.name', r).text(user.name);
+-            if (msg.user[0].uid == myuid || user.uid == myuid )
++            if (!phase4 && (msg.user[0].uid == myuid || user.uid == myuid))
+                 show($('input[name="quit"]', r).on('click', ()=> {
+                         sock.emit('ROOM', msg.room_no, user.uid);
+                         return false;
+@@ -102,7 +122,27 @@
+             else              r.removeClass('offline');
+             $('#room .room').append(r);
+         }
+-        if (msg.user[0].uid == myuid) {
++        if (phase4) {
++            hide($('#room select[name="rule"], #room input[name="timer"]'));
++            const submit = $('#room input[type="submit"]');
++            const startWithCpu = $('#room .cpu-start');
++            const emptySeats = 4 - msg.user.length;
++            const hasOfflinePlayer = msg.user.some((user) => user.offline);
++            if (msg.hostUid === myuid) {
++                show(submit.prop('disabled', emptySeats !== 0 || hasOfflinePlayer));
++                if (msg.allowCpu && emptySeats > 0) {
++                    show(startWithCpu.prop('disabled', hasOfflinePlayer)
++                        .text(`CPUを${emptySeats}人入れて対局開始`));
++                }
++                else hide(startWithCpu);
++                if (quickCpu && !quickStartSent && msg.allowCpu && emptySeats === 3 && !hasOfflinePlayer) {
++                    quickStartSent = true;
++                    sock.emit('START', true);
++                }
++            }
++            else hide(submit.add(startWithCpu));
++        }
++        else if (msg.user[0].uid == myuid) {
+             show($('#room select[name="rule"]'));
+             show($('#room input[name="timer"]'));
+             show($('#room input[type="submit"]'));
+@@ -117,6 +157,11 @@
+     function start() {
+
+         const player = new Majiang.UI.Player($('#board'), pai, audio);
++        if (quickCpu) {
++            sessionStorage.removeItem(quickCpuKey);
++            quickCpu = false;
++        }
++        if (phase4) player.action_kaiju = () => player.callback();
+         player.view  = new Majiang.UI.Board($('#board .board'), pai, audio,
+                                                 player.model);
+
+@@ -145,14 +190,14 @@
+                     sock.emit('GAME', reply);
+                     seq = msg.seq + 1;
+                 });
+-                if (msg.jieju) {
++                if (msg.jieju && (!phase4 || file.isEmpty)) {
+                     file.add(msg.jieju, 10);
+                 }
+             }
+             else {
+                 player.action(msg);
+                 if (msg.kaiju && msg.kaiju.log) {
+-                    let log = msg.kaiju.log.pop();
++                    const log = msg.kaiju.log.pop() ?? [];
+                     for (let data of log) {
+                         player.action(data);
+                     }
+@@ -163,6 +208,7 @@
+     }
+ 
+     function end(paipu) {
++        if (phase4 && paipu && file.isEmpty) file.add(paipu, 10);
+         sock.removeAllListeners('GAME');
+         fadeIn($('body').attr('class','file'));
+         file.redraw();
+@@ -183,7 +229,12 @@
+         sock.emit('ROOM', room);
+         return false;
+     });
++    if (phase4) $('#room .cpu-start').on('click', () => sock.emit('START', true));
+     $('#room form').on('submit', (ev)=>{
++        if (phase4) {
++            sock.emit('START');
++            return false;
++        }
+         let room = $('input[name="room_no"]', $(ev.target)).val();
+ 
+         let rule = $('select[name="rule"]', $(ev.target)).val();
+@@ -203,10 +254,13 @@
+
+     $(window).on('resize', ()=>scale($('#board'), $('#space')));
+ 
+-    $(window).on('load', ()=>setTimeout(init, 500));
+-    if (loaded) $(window).trigger('load');
+-
+-    $('#title .login form').each(function(){
++    if (quickCpu) init();
++    else {
++        $(window).on('load', ()=>setTimeout(init, 500));
++        if (loaded) $(window).trigger('load');
++    }
++
++    if (!phase4) $('#title .login form').each(function(){
+         let method = $(this).attr('method')
+         let url    = $(this).attr('action');
+         fetch(url, { method: method, redirect: 'manual' }).then(res =>{
+--- a/web/src/html/page/netplay.pug
++++ b/web/src/html/page/netplay.pug
+@@ -11,7 +11,7 @@
+           'https://kobalab.net/majiang/img/netplay.png')
+ 
+     include ../inc/style
+-    script(src="server/socket.io/socket.io.js" defer)
++    script(src="js/socket.io.min.js" defer)
+     include ../inc/script
+   
+   body.title
+--- a/web/src/html/inc/room.pug
++++ b/web/src/html/inc/room.pug
+@@ -16,3 +16,4 @@
+       option(value="") 電脳麻将ルール
+     input(name="timer" placeholder="持ち時間")
+     input(type="submit" value="対局開始")
++    button.cpu-start.hide(type="button") CPUを入れて対局開始

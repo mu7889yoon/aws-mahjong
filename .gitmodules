@@ -1,0 +1,9 @@
+[submodule "electric-mahjong-core"]
+	path = game/upstream/core
+	url = https://github.com/kobalab/majiang-core.git
+[submodule "electric-mahjong-ui"]
+	path = game/upstream/ui
+	url = https://github.com/kobalab/majiang-ui.git
+[submodule "electric-mahjong-web"]
+	path = game/upstream/web
+	url = https://github.com/kobalab/Majiang.git

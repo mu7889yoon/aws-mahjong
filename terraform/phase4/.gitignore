@@ -1,0 +1,4 @@
+/edge-router.zip
+/*.tfplan
+**/*.tfplan
+/controller-artifact.auto.tfvars.json

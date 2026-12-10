@@ -2,6 +2,10 @@
 
 AWSアイコンを使った麻雀牌の生成ツールと、牌・ルールを閲覧するサイトです。牌画像生成CLIとサイトは独立しており、それぞれルートと `site/` にあります。
 
+## AWS麻雀のローカル対局
+
+電脳麻将を使った対局アプリの起動とテストは [game/README.md](game/README.md) を参照してください。
+
 ## 牌画像生成CLI
 
 ```bash
@@ -13,8 +17,18 @@ npm run generate
 
 ```bash
 npm run generate -- --format png
+npm run generate -- --format gif
 npm run generate -- --format svg,png --scale 4
 ```
+
+電脳麻将向けの牌画像一式は `--denshi` で生成します。牌面34種は標準画像の2倍となる160×224pxのGIF、裏面は電脳麻将の元画像を `./output/denshi/` に出力します。出力先を変える場合は `--output` を指定してください。牌面には `tile-config.json` とAWS Architecture Iconsが必要です。裏面とMITライセンスも出力先へコピーします。
+
+```bash
+npm run generate -- --denshi
+npm run generate -- --denshi --output ./game-assets
+```
+
+`--denshi` はGIF形式と寸法を固定するため、`--format`・`--scale` と併用できません。一般的なGIF出力には `--format gif` を使えます。
 
 生成したPNGを印刷用PDFに並べるには、次を実行します。
 

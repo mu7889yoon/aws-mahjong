@@ -159,7 +159,7 @@ export interface GenerationError {
   /** エラーメッセージ */
   message: string;
   /** エラーの種類 */
-  type: 'icon_not_found' | 'output_error' | 'template_error' | 'png_conversion_error' | 'unknown';
+  type: 'icon_not_found' | 'output_error' | 'template_error' | 'png_conversion_error' | 'gif_conversion_error' | 'unknown';
 }
 
 /**
@@ -172,7 +172,7 @@ export interface TileManifestEntry {
   type: TileType;
   /** 牌の番号 */
   number: number;
-  /** 生成されたSVGファイルのパス */
+  /** 生成された画像ファイルのパス */
   filePath: string;
   /** 生成されたPNGファイルのパス（PNG形式時） */
   pngFilePath?: string;
@@ -196,6 +196,8 @@ export interface TileManifest {
   tileCount: number;
   /** 牌エントリの配列 */
   tiles: TileManifestEntry[];
+  /** 電脳麻将向け裏面画像のパス */
+  backImagePath?: string;
 }
 
 /**
@@ -257,9 +259,10 @@ export interface TileGenerator {
  * 出力形式
  * - svg: SVGのみ出力
  * - png: PNGのみ出力
+ * - gif: GIFのみ出力
  * - svg,png: SVGとPNGの両方を出力
  */
-export type OutputFormat = 'svg' | 'png' | 'svg,png';
+export type OutputFormat = 'svg' | 'png' | 'gif' | 'svg,png';
 
 /**
  * PNG変換オプション
@@ -292,11 +295,11 @@ export interface PngConvertResult {
 /**
  * 有効な出力形式の配列
  */
-export const VALID_OUTPUT_FORMATS: readonly string[] = ['svg', 'png', 'svg,png'] as const;
+export const VALID_OUTPUT_FORMATS: readonly string[] = ['svg', 'png', 'gif', 'svg,png'] as const;
 
 /**
  * 文字列をOutputFormatにパース
- * 有効な値: 'svg', 'png', 'svg,png'
+ * 有効な値: 'svg', 'png', 'gif', 'svg,png'
  * @param value パースする文字列
  * @returns 有効な場合はOutputFormat、無効な場合はnull
  */

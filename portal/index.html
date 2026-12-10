@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AWS麻雀 · ネット対戦</title>
+  <link rel="icon" href="/play/img/icon.png">
+  <link rel="stylesheet" href="/portal/style.css?v=2">
+  <script src="/portal/rooms.js?v=2" defer></script>
+</head>
+<body>
+  <nav aria-label="メインナビゲーション">
+    <a href="/">対局トップ</a>
+    <span aria-hidden="true">|</span>
+    <a href="/rules/v2.0.1/rule/">ルール</a>
+  </nav>
+  <main>
+    <h1><img src="/play/img/logo.png" width="1160" height="300" alt="電脳麻将"></h1>
+    <p class="version">AWS麻雀 v2.0.1 · ネット対戦</p>
+
+    <section id="home" hidden>
+      <div class="start-actions">
+        <button id="quick-cpu" type="button" class="primary">すぐCPUと対局</button>
+        <button id="create" type="button">部屋を作る</button>
+      </div>
+      <p id="create-message" class="message" role="status"></p>
+      <form id="quick-join" method="post" hidden>
+        <input type="hidden" name="name" value="あなた">
+      </form>
+    </section>
+    <section id="room" hidden>
+      <h2>対局部屋</h2>
+      <p id="room-status" class="message" role="status">部屋の状態を確認しています…</p>
+
+      <div id="share" class="panel" hidden>
+        <label for="invite">招待URL</label>
+        <div class="copy-row">
+          <input id="invite" type="url" readonly>
+          <button id="copy" type="button">コピー</button>
+        </div>
+        <p id="copy-message" role="status"></p>
+      </div>
+
+      <form id="join" class="panel" method="post" hidden>
+        <p id="join-message" role="alert" hidden>現在は空いている席がありません。</p>
+        <label for="name">プレーヤー名</label>
+        <input id="name" name="name" maxlength="24" required>
+        <button type="submit" class="primary">入室する</button>
+      </form>
+      <a id="table" class="action" hidden>卓に戻る</a>
+    </section>
+    <noscript>対局ポータルを使うにはJavaScriptを有効にしてください。</noscript>
+  </main>
+</body>
+</html>

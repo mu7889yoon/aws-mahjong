@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - codex/replace
   push:
     branches:
       - main

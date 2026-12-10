@@ -1,0 +1,975 @@
+diff --git a/core/lib/board.js b/core/lib/board.js
+index 4ffb076..f703bce 100644
+--- a/core/lib/board.js
++++ b/core/lib/board.js
+@@ -3,6 +3,8 @@
+  */
+ "use strict";
+
++const AWS = require("./aws/rules");
++
+ const Majiang = {
+     Shoupai: require('./shoupai'),
+     He:      require('./he')
+@@ -27,6 +29,7 @@ module.exports = class Board {
+     kaiju(kaiju) {
+
+         this.title  = kaiju.title;
++        this._awsMahjong = AWS.enabled(kaiju.rule);
+         this.player = kaiju.player;
+         this.qijia  = kaiju.qijia;
+
+@@ -60,7 +63,7 @@ module.exports = class Board {
+         this.shan       = new Shan(qipai.baopai);
+         for (let l = 0; l < 4; l++) {
+             let paistr = qipai.shoupai[l] || '_'.repeat(13);
+-            this.shoupai[l] = Majiang.Shoupai.fromString(paistr);
++            this.shoupai[l] = Majiang.Shoupai.fromString(paistr, this._awsMahjong);
+             this.he[l]      = new Majiang.He();
+             this.player_id[l] = (this.qijia + this.jushu + l) % 4;
+             this.defen[this.player_id[l]] = qipai.defen[l];
+@@ -116,15 +119,15 @@ module.exports = class Board {
+         if (hule.baojia != null) shoupai.dapai(shoupai.get_dapai().pop());
+         if (this._fenpei) {
+             this.changbang = 0;
+-            this.lizhibang = 0;
++            this.lizhibang = this._lizhibang;
+             for (let l = 0; l < 4; l++) {
+                 this.defen[this.player_id[l]] += this._fenpei[l];
+             }
+         }
+         this.shan.fubaopai = hule.fubaopai;
+         this._fenpei = hule.fenpei;
+-        this._lizhibang = 0;
+-        if (hule.l == 0) this._lianzhuang = true;
++        this._lizhibang = hule.zeroPointWin ? this.lizhibang : 0;
++        if (hule.l == 0 && !this._awsMahjong) this._lianzhuang = true;
+     }
+
+     pingju(pingju) {
+@@ -135,7 +138,7 @@ module.exports = class Board {
+         }
+         this._fenpei = pingju.fenpei;
+         this._lizhibang = this.lizhibang;
+-        this._lianzhuang = true;
++        this._lianzhuang = !this._awsMahjong;
+     }
+
+     last() {
+diff --git a/core/lib/game.js b/core/lib/game.js
+index 1a80350..61c0000 100644
+--- a/core/lib/game.js
++++ b/core/lib/game.js
+@@ -3,6 +3,9 @@
+  */
+ "use strict";
+
++const AWS = require("./aws/rules");
++const AwsTiles = require("./aws/tiles");
++
+ const Majiang = {
+     rule:    require('./rule'),
+     Shoupai: require('./shoupai'),
+@@ -18,7 +21,7 @@ module.exports = class Game {
+
+         this._players  = players;
+         this._callback = callback || (()=>{});
+-        this._rule     = rule || Majiang.rule();
++        this._rule     = AWS.enabled(rule) ? Majiang.rule(rule) : rule || Majiang.rule();
+
+         this._model = {
+             title:      title || '電脳麻将\n' + new Date().toLocaleString(),
+@@ -190,6 +193,9 @@ module.exports = class Game {
+             point:  [],
+             rank:   []
+         };
++        if (AWS.enabled(this._rule)) {
++            this._paipu.rule = JSON.parse(JSON.stringify(this._rule));
++        }
+
+         let msg = [];
+         for (let id = 0; id < 4; id++) {
+@@ -218,7 +224,7 @@ module.exports = class Game {
+             for (let i = 0; i < 13; i++) {
+                 qipai.push(model.shan.zimo());
+             }
+-            model.shoupai[l]   = new Majiang.Shoupai(qipai);
++            model.shoupai[l]   = new Majiang.Shoupai(qipai, AWS.enabled(this._rule));
+             model.he[l]        = new Majiang.He();
+             model.player_id[l] = (model.qijia + model.jushu + l) % 4;
+         }
+@@ -352,7 +358,7 @@ module.exports = class Game {
+
+         model.shoupai[model.lunban].fulou(fulou);
+
+-        if (fulou.match(/^[mpsz]\d{4}/)) {
++        if (fulou.match(/^[mpsz]\d{4}/) || AwsTiles.decodeKan(fulou)?.kind === "open") {
+             this._gang = fulou;
+             this._n_gang[model.lunban]++;
+         }
+@@ -406,7 +412,7 @@ module.exports = class Game {
+         this.add_paipu(paipu);
+
+         if (! this._rule['カンドラ後乗せ'] ||
+-            this._gang.match(/^[mpsz]\d{4}$/)) this.kaigang();
++            AwsTiles.isClosedKan(this._gang)) this.kaigang();
+
+         let msg = [];
+         for (let l = 0; l < 4; l++) {
+@@ -455,7 +461,7 @@ module.exports = class Game {
+         let menfeng  = this._hule.length ? this._hule.shift() : model.lunban;
+         let rongpai  = menfeng == model.lunban ? null
+                      : (this._hule_option == 'qianggang'
+-                            ? this._gang[0] + this._gang.slice(-1)
++                            ? AwsTiles.addedTile(this._gang)
+                             : this._dapai.slice(0,2)
+                        ) + '_+=-'[(4 + model.lunban - menfeng) % 4];
+         let shoupai  = model.shoupai[menfeng].clone();
+@@ -488,6 +494,7 @@ module.exports = class Game {
+         if (this._rule['連荘方式'] > 0 && menfeng == 0) this._lianzhuang = true;
+         if (this._rule['場数'] == 0) this._lianzhuang = false;
+         this._fenpei = hule.fenpei;
++        this._zeroPointWin = hule.zeroPointWin === true;
+
+         let paipu = {
+             hule: {
+@@ -504,6 +511,10 @@ module.exports = class Game {
+                 fenpei:     hule.fenpei
+             }
+         };
++        if (hule.awsMahjong) {
++            paipu.hule.awsMahjong = true;
++            if (hule.zeroPointWin) paipu.hule.zeroPointWin = true;
++        }
+         for (let key of ['fu','fanshu','damanguan']) {
+             if (! paipu.hule[key]) delete paipu.hule[key];
+         }
+@@ -587,7 +598,8 @@ module.exports = class Game {
+             this._lianzhuang = true;
+         }
+
+-        if (this._rule['場数'] == 0) this._lianzhuang = true;
++        if (AWS.enabled(this._rule)) this._lianzhuang = false;
++        else if (this._rule['場数'] == 0) this._lianzhuang = true;
+
+         this._fenpei = fenpei;
+
+@@ -816,7 +828,7 @@ module.exports = class Game {
+             let reply = this.get_reply(l);
+             if (reply.fulou) {
+                 let m = reply.fulou.replace(/0/g,'5');
+-                if (m.match(/^[mpsz](\d)\1\1\1/)) {
++                if (m.match(/^[mpsz](\d)\1\1\1/) || AwsTiles.decodeKan(m)?.kind === "open") {
+                     if (this.get_gang_mianzi(l).find(m => m == reply.fulou)) {
+                         this.say('gang', l);
+                         return this.delay(()=>this.fulou(reply.fulou));
+@@ -865,7 +877,7 @@ module.exports = class Game {
+
+         let model = this._model;
+
+-        if (this._gang.match(/^[mpsz]\d{4}$/)) {
++        if (AwsTiles.isClosedKan(this._gang)) {
+             return this.delay(()=>this.gangzimo(), 0);
+         }
+
+@@ -878,8 +890,8 @@ module.exports = class Game {
+                 this.say('rong', l);
+                 this._hule.push(l);
+             }
+-            else {
+-                let p = this._gang[0] + this._gang.slice(-1);
++            else if (!AWS.enabled(this._rule)) {
++                let p = AwsTiles.addedTile(this._gang);
+                 let shoupai = model.shoupai[l].clone().zimo(p);
+                 if (Majiang.Util.xiangting(shoupai) == -1)
+                                                 this._neng_rong[l] = false;
+@@ -900,7 +912,7 @@ module.exports = class Game {
+             model.defen[model.player_id[l]] += this._fenpei[l];
+         }
+         model.changbang = 0;
+-        model.lizhibang = 0;
++        if (!this._zeroPointWin) model.lizhibang = 0;
+
+         if (this._hule.length) {
+             return this.delay(()=>this.hule());
+@@ -976,7 +988,7 @@ module.exports = class Game {
+         }
+         else {
+             let p = (this._status == 'gang'
+-                        ? this._gang[0] + this._gang.slice(-1)
++                        ? AwsTiles.addedTile(this._gang)
+                         : this._dapai
+                     ) + '_+=-'[(4 + model.lunban - l) % 4];
+             let hupai = model.shoupai[l].lizhi
+@@ -1029,9 +1041,23 @@ module.exports = class Game {
+     static get_gang_mianzi(rule, shoupai, p, paishu, n_gang) {
+
+         let mianzi = shoupai.get_gang_mianzi(p);
++        if (AWS.enabled(rule) && mianzi) mianzi = mianzi.concat(AwsTiles.specialKans(shoupai, p));
+         if (! mianzi || mianzi.length == 0) return mianzi;
+
+-        if (shoupai.lizhi) {
++        if (shoupai.lizhi && AWS.enabled(rule)) {
++            if (rule['リーチ後暗槓許可レベル'] == 0) return [];
++            const before = shoupai.clone().dapai(shoupai._zimo);
++            const waits = Majiang.Util.tingpai(before);
++            mianzi = mianzi.filter(meld => {
++                const after = shoupai.clone().gang(meld);
++                if (Majiang.Util.xiangting(after) !== 0) return false;
++                const remaining = Majiang.Util.tingpai(after);
++                if (waits.join(',') !== remaining.join(',')) return false;
++                return rule['リーチ後暗槓許可レベル'] !== 1 || waits.every(tile =>
++                    Majiang.Util.hule_mianzi(before, tile).length === Majiang.Util.hule_mianzi(after, tile).length);
++            });
++        }
++        else if (shoupai.lizhi) {
+             if (rule['リーチ後暗槓許可レベル'] == 0) return [];
+             else if (rule['リーチ後暗槓許可レベル'] == 1) {
+                 let new_shoupai, n_hule1 = 0, n_hule2 = 0;
+@@ -1090,10 +1116,15 @@ module.exports = class Game {
+
+     static allow_hule(rule, shoupai, p, zhuangfeng, menfeng, hupai, neng_rong) {
+
+-        if (p && ! neng_rong) return false;
++        const aws = AWS.enabled(rule);
++        if (p && ! neng_rong && !aws) return false;
+
+         let new_shoupai = shoupai.clone();
+         if (p) new_shoupai.zimo(p);
++        if (aws) {
++            new_shoupai._awsMahjong = true;
++            return Majiang.Util.hule_mianzi(new_shoupai).length > 0;
++        }
+         if (Majiang.Util.xiangting(new_shoupai) != -1) return false;
+
+         if (hupai) return true;
+@@ -1114,7 +1145,7 @@ module.exports = class Game {
+     static allow_pingju(rule, shoupai, diyizimo) {
+
+         if (! (diyizimo && shoupai._zimo)) return false;
+-        if (! rule['途中流局あり']) return false;
++        if (AWS.enabled(rule) || !rule['途中流局あり']) return false;
+
+         let n_yaojiu = 0;
+         for (let s of ['m','p','s','z']) {
+diff --git a/core/lib/he.js b/core/lib/he.js
+index e654e9e..4c257df 100644
+--- a/core/lib/he.js
++++ b/core/lib/he.js
+@@ -3,6 +3,8 @@
+  */
+ "use strict";
+
++const { decodeKan } = require("./aws/tiles");
++
+ const Majiang = { Shoupai: require('./shoupai') };
+
+ module.exports = class He {
+@@ -21,7 +23,9 @@ module.exports = class He {
+
+     fulou(m) {
+         if (! Majiang.Shoupai.valid_mianzi(m))      throw new Error(m);
+-        let p = m[0] + m.match(/\d(?=[\+\=\-])/), d = m.match(/[\+\=\-]/);
++        const special = decodeKan(m);
++        let p = special ? special.tiles[3] : m[0] + m.match(/\d(?=[\+\=\-])/);
++        let d = m.match(/[\+\=\-]/);
+         if (! d)                                    throw new Error(m);
+         if (this._pai[this._pai.length - 1].slice(0,2) != p)
+                                                     throw new Error(m);
+diff --git a/core/lib/hule.js b/core/lib/hule.js
+index 682ec7f..2bae762 100644
+--- a/core/lib/hule.js
++++ b/core/lib/hule.js
+@@ -3,6 +3,11 @@
+  */
+ "use strict";
+
++const AWS = require("./aws/rules");
++const AwsShape = require("./aws/shape");
++const AwsScoring = require("./aws/scoring");
++const { tilesOf } = require("./aws/tiles");
++
+ const Majiang = {
+     Shan: require('./shan'),
+     rule: require('./rule')
+@@ -73,7 +78,11 @@ function add_hulepai(mianzi, p) {
+     for (let i = 0; i < mianzi.length; i++) {
+         if (mianzi[i].match(/[\+\=\-]|\d{4}/)) continue;
+         if (i > 0 && mianzi[i] == mianzi[i-1]) continue;
+-        let m = mianzi[i].replace(regexp, replacer);
++        if (mianzi[i].startsWith("@")) continue;
++        let m = (mianzi[i].startsWith("#")
++                    ? AwsShape.markWinningTile(mianzi[i], s+n, d)
++                    : mianzi[i].replace(regexp, replacer));
++        if (!m) continue;
+         if (m == mianzi[i]) continue;
+         let tmp_mianzi = mianzi.concat();
+         tmp_mianzi[i] = m;
+@@ -85,6 +94,10 @@ function add_hulepai(mianzi, p) {
+
+ function hule_mianzi_yiban(shoupai, hulepai) {
+
++    if (shoupai._awsMahjong) {
++        return AwsShape.layouts(shoupai).flatMap(melds => add_hulepai(melds, hulepai));
++    }
++
+     let mianzi = [];
+
+     for (let s of ['m','p','s','z']) {
+@@ -193,7 +206,7 @@ function hule_mianzi(shoupai, rongpai) {
+     return [].concat(hule_mianzi_yiban(new_shoupai, hulepai))
+              .concat(hule_mianzi_qidui(new_shoupai, hulepai))
+              .concat(hule_mianzi_guoshi(new_shoupai, hulepai))
+-             .concat(hule_mianzi_jiulian(new_shoupai, hulepai));
++             .concat(new_shoupai._awsMahjong ? [] : hule_mianzi_jiulian(new_shoupai, hulepai));
+ }
+
+ function get_hudi(mianzi, zhuangfeng, menfeng, rule) {
+@@ -230,6 +243,7 @@ function get_hudi(mianzi, zhuangfeng, menfeng, rule) {
+         n_gangzi:   0,
+         n_yaojiu:   0,
+         n_zipai:    0,
++        n_aws:      0,
+         danqi:      false,
+         pinghu:     false,
+         zhuangfeng: zhuangfeng,
+@@ -247,6 +261,13 @@ function get_hudi(mianzi, zhuangfeng, menfeng, rule) {
+
+         if (mianzi.length == 13) continue;
+
++        if (m.startsWith("#") || m.startsWith("@")) {
++            hudi.n_aws++;
++            if (tilesOf(m).some(tile => tile[0] === "z" || /[19]$/.test(tile))) hudi.n_yaojiu++;
++            if (m.startsWith("@")) hudi.n_gangzi++;
++            continue;
++        }
++
+         if (m.match(yaojiu))            hudi.n_yaojiu++;
+         if (m.match(zipai))             hudi.n_zipai++;
+
+@@ -282,7 +303,7 @@ function get_hudi(mianzi, zhuangfeng, menfeng, rule) {
+         hudi.fu = 25;
+     }
+     else if (mianzi.length == 5) {
+-        hudi.pinghu = (hudi.menqian && hudi.fu == 20);
++        hudi.pinghu = (hudi.menqian && hudi.fu == 20 && hudi.n_aws === 0);
+         if (hudi.zimo) {
+             if (! hudi.pinghu)      hudi.fu +=  2;
+         }
+@@ -370,7 +391,7 @@ function get_hupai(mianzi, hudi, pre_hupai, post_hupai, rule) {
+         return [];
+     }
+     function hunquandaiyaojiu() {
+-        if (hudi.n_yaojiu == 5 && hudi.n_shunzi > 0 && hudi.n_zipai > 0)
++        if (!hudi.n_aws && hudi.n_yaojiu == 5 && hudi.n_shunzi > 0 && hudi.n_zipai > 0)
+                 return [{ name: '混全帯幺九', fanshu: (hudi.menqian ? 2 : 1) }];
+         return [];
+     }
+@@ -399,7 +420,7 @@ function get_hupai(mianzi, hudi, pre_hupai, post_hupai, rule) {
+         return [];
+     }
+     function hunlaotou() {
+-        if (hudi.n_yaojiu == mianzi.length
++        if (!hudi.n_aws && hudi.n_yaojiu == mianzi.length
+                 && hudi.n_shunzi == 0 && hudi.n_zipai > 0)
+                                 return [{ name: '混老頭', fanshu: 2 }];
+         return [];
+@@ -414,14 +435,15 @@ function get_hupai(mianzi, hudi, pre_hupai, post_hupai, rule) {
+     function hunyise() {
+         for (let s of ['m','p','s']) {
+             const yise = new RegExp(`^[z${s}]`);
+-            if (mianzi.filter(m=>m.match(yise)).length == mianzi.length
++            if ((hudi.n_aws ? mianzi.every(m => tilesOf(m).every(tile => yise.test(tile)))
++                            : mianzi.every(m => yise.test(m)))
+                     && hudi.n_zipai > 0)
+                     return [{ name: '混一色', fanshu: (hudi.menqian ? 3 : 2) }];
+         }
+         return [];
+     }
+     function chunquandaiyaojiu() {
+-        if (hudi.n_yaojiu == 5 && hudi.n_shunzi > 0 && hudi.n_zipai == 0)
++        if (!hudi.n_aws && hudi.n_yaojiu == 5 && hudi.n_shunzi > 0 && hudi.n_zipai == 0)
+                 return [{ name: '純全帯幺九', fanshu: (hudi.menqian ? 3 : 2) }];
+         return [];
+     }
+@@ -436,7 +458,8 @@ function get_hupai(mianzi, hudi, pre_hupai, post_hupai, rule) {
+     function qingyise() {
+         for (let s of ['m','p','s']) {
+             const yise = new RegExp(`^[${s}]`);
+-            if (mianzi.filter(m=>m.match(yise)).length == mianzi.length)
++            if ((hudi.n_aws ? mianzi.every(m => tilesOf(m).every(tile => yise.test(tile)))
++                            : mianzi.every(m => yise.test(m))))
+                     return [{ name: '清一色', fanshu: (hudi.menqian ? 6 : 5) }];
+         }
+         return [];
+@@ -471,8 +494,8 @@ function get_hupai(mianzi, hudi, pre_hupai, post_hupai, rule) {
+                                 m.match(/^z([1234])\1\1(?:[\+\=\-]|\1)(?!\!)/));
+             let baojia = (bao_mianzi[3] && bao_mianzi[3].match(/[\+\=\-]/));
+             if (baojia)
+-                    return [{name: '大四喜', fanshu: '**', baojia: baojia[0]}];
+-            else    return [{name: '大四喜', fanshu: '**'}];
++                    return [{name: '大四喜', fanshu: AWS.enabled(rule) ? '*' : '**', baojia: baojia[0]}];
++            else    return [{name: '大四喜', fanshu: AWS.enabled(rule) ? '*' : '**'}];
+         }
+         if (kezi.z[1] + kezi.z[2] + kezi.z[3] + kezi.z[4] == 3
+             && mianzi[0].match(/^z[1234]/))
+@@ -514,7 +537,7 @@ function get_hupai(mianzi, hudi, pre_hupai, post_hupai, rule) {
+                 .concat(dasanyuan())
+                 .concat(sixihu())
+                 .concat(ziyise())
+-                .concat(lvyise())
++                .concat(AWS.enabled(rule) ? [] : lvyise())
+                 .concat(qinglaotou())
+                 .concat(sigangzi())
+                 .concat(jiulianbaodeng());
+@@ -688,6 +711,11 @@ function hule(shoupai, rongpai, param) {
+     }
+
+     let max;
++    const aws = AWS.enabled(param.rule);
++    if (aws && !shoupai._awsMahjong) {
++        shoupai = shoupai.clone();
++        shoupai._awsMahjong = true;
++    }
+
+     let pre_hupai  = get_pre_hupai(param.hupai);
+     let post_hupai = get_post_hupai(shoupai, rongpai,
+@@ -698,7 +726,13 @@ function hule(shoupai, rongpai, param) {
+         let hudi  = get_hudi(mianzi, param.zhuangfeng, param.menfeng,
+                              param.rule);
+         let hupai = get_hupai(mianzi, hudi, pre_hupai, post_hupai, param.rule);
+-        let rv    = get_defen(hudi.fu, hupai, rongpai, param);
++        let rv;
++        if (aws) {
++            const extra = AwsScoring.awsRoles(mianzi, hudi.menqian);
++            if (!hupai.length && extra.some(role => typeof role.fanshu === "number")) hupai = post_hupai;
++            rv = AwsScoring.settle(AwsScoring.combine(hupai, extra), rongpai, param);
++        }
++        else rv = get_defen(hudi.fu, hupai, rongpai, param);
+
+         if (! max || rv.defen > max.defen
+             || rv.defen == max.defen
+diff --git a/core/lib/index.js b/core/lib/index.js
+index 012f16a..d432e25 100644
+--- a/core/lib/index.js
++++ b/core/lib/index.js
+@@ -16,6 +16,7 @@ module.exports = {
+     Board:   require('./board'),
+     Game:    require('./game'),
+     Player:  require('./player'),
++    AWS: { ...require('./aws/rules'), ...require('./aws/tiles') },
+     Util:    Object.assign(require('./xiangting'),
+                            require('./hule'))
+ }
+diff --git a/core/lib/player.js b/core/lib/player.js
+index 3f3dbfb..141eb13 100644
+--- a/core/lib/player.js
++++ b/core/lib/player.js
+@@ -3,6 +3,9 @@
+  */
+ "use strict";
+
++const AWS = require("./aws/rules");
++const { isClosedKan, addedTile } = require("./aws/tiles");
++
+ const Majiang = {
+     Shoupai: require('./shoupai'),
+     He:      require('./he'),
+@@ -91,9 +94,10 @@ module.exports = class Player {
+
+         if (dapai.l == this._menfeng) {
+             this._diyizimo = false;
++            if (AWS.enabled(this._rule)) return;
+             if (this.hulepai.find(p=> this.he.find(p))) this._neng_rong = false;
+         }
+-        else {
++        else if (!AWS.enabled(this._rule)) {
+             let s = dapai.p[0], n = +dapai.p[1]||5;
+             if (this.hulepai.find(p=> p == s+n)) this._neng_rong = false;
+         }
+@@ -115,9 +119,9 @@ module.exports = class Player {
+         if (this._callback) this.action_gang(gang);
+
+         this._diyizimo = false;
+-        if (gang.l != this._menfeng && ! gang.m.match(/^[mpsz]\d{4}$/)) {
+-            let s = gang.m[0], n = +gang.m.slice(-1)||5;
+-            if (this.hulepai.find(p=> p == s+n)) this._neng_rong = false;
++        if (!AWS.enabled(this._rule) && gang.l != this._menfeng && !isClosedKan(gang.m)) {
++            let tile = addedTile(gang.m).replace(/0/, "5");
++            if (this.hulepai.includes(tile)) this._neng_rong = false;
+         }
+     }
+
+diff --git a/core/lib/rule.js b/core/lib/rule.js
+index 57f77bd..963c2ae 100644
+--- a/core/lib/rule.js
++++ b/core/lib/rule.js
+@@ -3,6 +3,8 @@
+  */
+ "use strict";
+
++const AWS = require("./aws/rules");
++
+ module.exports = function(param = {}) {
+
+     let rule = {
+@@ -55,5 +57,5 @@ module.exports = function(param = {}) {
+         rule[key] = param[key];
+     }
+
+-    return rule;
++    return AWS.enabled(rule) ? AWS.preset(rule) : rule;
+ }
+diff --git a/core/lib/shoupai.js b/core/lib/shoupai.js
+index 9b2c938..3033e35 100644
+--- a/core/lib/shoupai.js
++++ b/core/lib/shoupai.js
+@@ -3,6 +3,8 @@
+  */
+ "use strict";
+
++const AWS = require("./aws/tiles");
++
+ module.exports = class Shoupai {
+
+     static valid_pai(p) {
+@@ -11,6 +13,8 @@ module.exports = class Shoupai {
+
+     static valid_mianzi(m) {
+
++        if (m.startsWith("@")) return AWS.decodeKan(m) ? m : undefined;
++
+         if (m.match(/^z.*[089]/)) return;
+         let h = m.replace(/0/g,'5');
+         if (h.match(/^[mpsz](\d)\1\1[\+\=\-]\1?$/)) {
+@@ -30,7 +34,9 @@ module.exports = class Shoupai {
+         }
+     }
+
+-    constructor(qipai = []) {
++    constructor(qipai = [], awsMahjong = false) {
++
++        this._awsMahjong = awsMahjong;
+
+         this._bingpai = {
+             _:  0,
+@@ -56,7 +62,7 @@ module.exports = class Shoupai {
+         }
+     }
+
+-    static fromString(paistr = '') {
++    static fromString(paistr = '', awsMahjong = false) {
+
+         let fulou   = paistr.split(',');
+         let bingpai = fulou.shift();
+@@ -72,7 +78,7 @@ module.exports = class Shoupai {
+         }
+         qipai = qipai.slice(0, 14 - fulou.filter(x=>x).length * 3);
+         let zimo = qipai.length + fulou.length * 3 == 14 && qipai.slice(-1)[0];
+-        const shoupai = new Shoupai(qipai);
++        const shoupai = new Shoupai(qipai, awsMahjong || fulou.some(m => m.startsWith("@")));
+
+         let last;
+         for (let m of fulou) {
+@@ -125,7 +131,7 @@ module.exports = class Shoupai {
+
+     clone() {
+
+-        const shoupai = new Shoupai();
++        const shoupai = new Shoupai([], this._awsMahjong);
+
+         shoupai._bingpai = {
+             _: this._bingpai._,
+@@ -142,7 +148,8 @@ module.exports = class Shoupai {
+     }
+
+     fromString(paistr) {
+-        const shoupai = Shoupai.fromString(paistr);
++        const shoupai = Shoupai.fromString(paistr, this._awsMahjong);
++        this._awsMahjong = shoupai._awsMahjong;
+         this._bingpai = {
+             _: shoupai._bingpai._,
+             m: shoupai._bingpai.m.concat(),
+@@ -202,6 +209,13 @@ module.exports = class Shoupai {
+
+     fulou(m, check = true) {
+         if (check && this._zimo)                    throw new Error([this, m]);
++        if (m.startsWith("@")) {
++            const kan = AWS.decodeKan(m);
++            if (!kan || kan.kind !== "open") throw new Error(m);
++            for (const [suit, rank] of kan.tiles.slice(0, 3)) this.decrease(suit, rank);
++            this._fulou.push(m);
++            return this;
++        }
+         if (m != Shoupai.valid_mianzi(m))           throw new Error(m);
+         if (m.match(/\d{4}$/))                      throw new Error([this, m]);
+         if (m.match(/\d{3}[\+\=\-]\d$/))            throw new Error([this, m]);
+@@ -217,6 +231,22 @@ module.exports = class Shoupai {
+     gang(m, check = true) {
+         if (check && ! this._zimo)                  throw new Error([this, m]);
+         if (check && this._zimo.length > 2)         throw new Error([this, m]);
++        if (m.startsWith("@")) {
++            const kan = AWS.decodeKan(m);
++            if (!kan || kan.kind === "open") throw new Error(m);
++            if (kan.kind === "added") {
++                const index = this._fulou.indexOf(AWS.previousChi(kan));
++                if (index < 0) throw new Error(m);
++                this.decrease(...kan.tiles[3]);
++                this._fulou[index] = m;
++            }
++            else {
++                for (const [suit, rank] of kan.tiles) this.decrease(suit, rank);
++                this._fulou.push(m);
++            }
++            this._zimo = null;
++            return this;
++        }
+         if (m != Shoupai.valid_mianzi(m))           throw new Error(m);
+         let s = m[0];
+         if (m.match(/\d{4}$/)) {
+diff --git a/core/lib/xiangting.js b/core/lib/xiangting.js
+index 61a751a..4781eb7 100644
+--- a/core/lib/xiangting.js
++++ b/core/lib/xiangting.js
+@@ -3,6 +3,9 @@
+  */
+ "use strict";
+
++const AWS = require("./aws/shape");
++const { tilesOf } = require("./aws/tiles");
++
+ function _xiangting(m, d, g, j) {
+
+     let n = j ? 4 : 5;
+@@ -100,6 +103,8 @@ function mianzi_all(shoupai, jiangpai) {
+
+ function xiangting_yiban(shoupai) {
+
++    if (shoupai._awsMahjong) return AWS.shanten(shoupai);
++
+     let min = mianzi_all(shoupai);
+
+     for (let s of ['m','p','s','z']) {
+@@ -172,10 +177,11 @@ function tingpai(shoupai, f_xiangting = xiangting) {
+
+     let pai = [];
+     let n_xiangting = f_xiangting(shoupai);
++    const exposed = shoupai._awsMahjong ? shoupai._fulou.flatMap(tilesOf) : [];
+     for (let s of ['m','p','s','z']) {
+         let bingpai = shoupai._bingpai[s];
+         for (let n = 1; n < bingpai.length; n++) {
+-            if (bingpai[n] >= 4) continue;
++            if (bingpai[n] + exposed.filter(tile => tile === s+n).length >= 4) continue;
+             bingpai[n]++;
+             if (f_xiangting(shoupai) < n_xiangting) pai.push(s+n);
+             bingpai[n]--;
+diff --git a/ui/lib/dialog.js b/ui/lib/dialog.js
+index b3ff1be..7e6657d 100644
+--- a/ui/lib/dialog.js
++++ b/ui/lib/dialog.js
+@@ -56,8 +56,9 @@ module.exports = class HuleDialog {
+                                     h.fanshu + (h.fanshu[0] == '*' ?'' : '翻'));
+                 hupai.append(show(r_hupai));
+             }
+-            let text = hule.damanguan ? ''
+-                                      : hule.fu + '符 ' + hule.fanshu + '翻 ';
++            let text = hule.damanguan || hule.zeroPointWin ? ''
++                     : hule.awsMahjong ? hule.fanshu + '翻 '
++                     : hule.fu + '符 ' + hule.fanshu + '翻 ';
+             let manguan = hule.defen / (hule.l == 0 ? 6 : 4) / 2000;
+             text += (manguan >= 4 * 6) ? '六倍役満 '
+                   : (manguan >= 4 * 5) ? '五倍役満 '
+@@ -71,6 +72,7 @@ module.exports = class HuleDialog {
+                   : (manguan >= 1)     ? '満貫 '
+                   :                      '';
+             text += hule.defen + '点';
++            if (hule.zeroPointWin) text += '（AWS役なし）';
+             let r_defen = this._r_defen.clone();
+             $('.defen', r_defen).text(text).removeClass('no_hule');
+             hupai.append(r_defen);
+diff --git a/ui/lib/mianzi.js b/ui/lib/mianzi.js
+index fee0151..b928cd2 100644
+--- a/ui/lib/mianzi.js
++++ b/ui/lib/mianzi.js
+@@ -4,12 +4,25 @@
+ "use strict";
+
+ const $ = require('jquery');
++const { AWS } = require('@kobalab/majiang-core');
+
+ module.exports = function(pai) {
+
+     return function(m) {
+
+         let mianzi = $('<span class="mianzi">');
++        const kan = AWS.decodeKan(m);
++        if (kan) {
++            mianzi.attr("aria-label", kan.name);
++            if (kan.kind === "closed") {
++                return mianzi.append(kan.tiles.map(pai));
++            }
++            const fromHand = kan.kind === "added" ? kan.tiles.slice(0, 2) : kan.tiles.slice(0, 3);
++            const claimed = kan.kind === "added" ? kan.tiles.slice(2) : kan.tiles.slice(3);
++            const rotated = $("<span class=\"rotate\">").append(claimed.map(pai));
++            const position = kan.direction === "-" ? 0 : kan.direction === "=" ? 1 : fromHand.length;
++            return mianzi.append(fromHand.slice(0, position).map(pai), rotated, fromHand.slice(position).map(pai));
++        }
+         let s = m[0];
+         if (m.replace(/0/g,'5').match(/^[mpsz](\d)\1\1\1$/)) {
+             let nn = m.match(/\d/g);
+diff --git a/ui/lib/player.js b/ui/lib/player.js
+--- a/ui/lib/player.js
++++ b/ui/lib/player.js
+@@ -73,11 +73,12 @@
+         this._show_button = false;
+     }
+
+-    select_mianzi(mianzi) {
++    select_mianzi(mianzi, cameFromDiscard = false) {
+         this.clear_button();
+         this._node.mianzi.empty();
+         for (let m of mianzi) {
+-            let msg = m.match(/\d/g).length == 4 ? {gang: m} : {fulou: m}
++            const kan = Majiang.AWS.decodeKan(m);
++            let msg = !cameFromDiscard && (kan || m.match(/\d/g).length == 4) ? {gang: m} : {fulou: m};
+             if (! this._default_reply) this._default_reply = msg;
+             this._node.mianzi.append(
+                     this._mianzi(m, true)
+@@ -240,6 +241,9 @@
+         if (gang_mianzi.length == 1) {
+             this.set_button('gang', ()=>this.callback({fulou: gang_mianzi[0]}));
+         }
++        else if (gang_mianzi.length > 1) {
++            this.set_button('gang', ()=>this.select_mianzi(gang_mianzi, true));
++        }
+
+         let peng_mianzi = this.get_peng_mianzi(this.shoupai, p);
+         if (peng_mianzi.length == 1) {
+@@ -267,17 +271,18 @@
+
+     action_fulou(fulou) {
+         if (fulou.l != this._menfeng) return this.callback();
+-        if (fulou.m.match(/^[mpsz]\d{4}/)) return this.callback();
++        if (fulou.m.match(/^[mpsz]\d{4}/)
++            || Majiang.AWS.decodeKan(fulou.m)?.kind === 'open') return this.callback();
+
+         this.show_button(()=>this.select_dapai());
+     }
+
+     action_gang(gang) {
+         if (gang.l == this._menfeng) return this.callback();
+-        if (gang.m.match(/^[mpsz]\d{4}$/)) return this.callback();
++        if (Majiang.AWS.isClosedKan(gang.m)) return this.callback();
+
+         let d = ['','+','=','-'][(4 + this._model.lunban - this._menfeng) % 4];
+-        let p = gang.m[0] + gang.m.slice(-1) + d;
++        let p = Majiang.AWS.addedTile(gang.m) + d;
+
+         if (this.allow_hule(this.shoupai, p, true)) {
+             this.set_button('rong', ()=>this.callback({hule: '-'}));
+diff --git a/ui/lib/paipu.js b/ui/lib/paipu.js
+--- a/ui/lib/paipu.js
++++ b/ui/lib/paipu.js
+@@ -405,7 +405,7 @@
+         if (! this._redo) {
+             this._redo = true;
+             let m = data.fulou.m.replace(/0/,'5');
+-            if      (m.match(/^[mpsz](\d)\1\1\1/))
++            if      (m.match(/^[mpsz](\d)\1\1\1/) || Majiang.AWS.decodeKan(m)?.kind === 'open')
+                                         this._view.say('gang', data.fulou.l);
+             else if (m.match(/^[mpsz](\d)\1\1/))
+                                         this._view.say('peng', data.fulou.l);
+@@ -657,7 +657,7 @@
+             if (this._autoplay) this.autoplay();
+             this._analyzer = this._open_analyzer({ kaiju: {
+                 id:     this._view.viewpoint,
+-                rule:   Majiang.rule(),
++                rule:   Majiang.rule(this._paipu.rule),
+                 title:  this._paipu.title,
+                 player: this._paipu.player,
+                 qijia:  this._paipu.qijia
+diff --git a/ui/lib/analyzer.js b/ui/lib/analyzer.js
+--- a/ui/lib/analyzer.js
++++ b/ui/lib/analyzer.js
+@@ -4,8 +4,10 @@
+ "use strict";
+
+ const AI = require('@kobalab/majiang-ai');
++const Majiang = require('@kobalab/majiang-core');
+
+ const Shoupai = require('./shoupai');
++const mianzi = require('./mianzi');
+
+ const { show, hide } = require('./fadein');
+
+@@ -21,6 +23,7 @@
+             r_dapai:   $('> .dapai   .row', root).eq(0),
+         };
+         this._pai  = pai;
++        this._mianzi = mianzi(pai);
+         this.close = callback;
+         this.action(kaiju);
+     }
+@@ -44,6 +47,50 @@
+         this._callback = null;
+     }
+
++    fulou(fulou) {
++        const kan = Majiang.AWS.decodeKan(fulou.m);
++        if (kan?.kind !== 'open') return super.fulou(fulou);
++        this.revealKanTiles(fulou.l, kan.tiles.slice(0, 3));
++        Majiang.Player.prototype.fulou.call(this, fulou);
++    }
++
++    gang(gang) {
++        const kan = Majiang.AWS.decodeKan(gang.m);
++        if (!kan) return super.gang(gang);
++        this.revealKanTiles(gang.l, kan.kind === 'added' ? kan.tiles.slice(3) : kan.tiles);
++        Majiang.Player.prototype.gang.call(this, gang);
++    }
++
++    revealKanTiles(player, tiles) {
++        // The called discard and the viewpoint's own tiles were already counted.
++        if (player !== this._menfeng) {
++            for (const tile of tiles) this._suanpai.decrease(tile);
++        }
++        this._eval_cache = {};
++    }
++
++    select_hule(data, hupai, info) {
++        const kan = Majiang.AWS.decodeKan(data?.m);
++        if (kan?.kind === 'closed') return false;
++        // Treat the added tile as the ron tile, with the original turn's direction.
++        if (kan?.kind === 'added') data = { l: data.l, p: kan.tiles[3] };
++        return super.select_hule(data, hupai, info);
++    }
++
++    select_gang(info) {
++        const selected = super.select_gang(info);
++        for (const row of info || []) {
++            const kan = Majiang.AWS.decodeKan(row.m);
++            if (kan) row.p = kan.kind === 'added' ? kan.tiles[3] : kan.tiles[0];
++        }
++        return selected;
++    }
++
++    xiangting(shoupai) {
++        if (Majiang.AWS.enabled(this._rule)) return Majiang.Util.xiangting(shoupai);
++        return super.xiangting(shoupai);
++    }
++
+     action_kaiju() { this.clear() }
+
+     action_qipai() {
+@@ -88,7 +135,7 @@
+     }
+
+     action_fulou(fulou) {
+-        if (fulou.l != this._menfeng) {
++        if (fulou.l != this._menfeng || Majiang.AWS.decodeKan(fulou.m)?.kind === 'open') {
+             this.redraw_shoupai([]);
+             return;
+         }
+@@ -106,6 +153,10 @@
+             return;
+         }
+         let info = [];
++        if (Majiang.AWS.decodeKan(gang.m)?.kind === 'closed') {
++            this.redraw_shoupai([]);
++            return;
++        }
+         if (this.select_hule(gang, true, info)) {
+             this.redraw_shoupai(info);
+             this.active(true);
+@@ -165,8 +216,10 @@
+                 $('.eval', row).text(i.ev.toFixed(2));
+             }
+             new Shoupai($('.shoupai', row), this._pai,
+-                        Majiang.Shoupai.fromString(i.shoupai)).redraw(true);
++                        Majiang.Shoupai.fromString(i.shoupai, Majiang.AWS.enabled(this._rule))).redraw(true);
++            const kan = Majiang.AWS.decodeKan(i.m);
+             let action = i.n_xiangting < 0                      ? '和了'
++                       : kan                                    ? kan.name
+                        : ! i.m                                  ? ''
+                        : i.m.match(/\d{4}/)                     ? 'カン'
+                        : i.m.replace(/0/,'5').match(/(\d)\1\1/) ? 'ポン'
+@@ -193,8 +246,13 @@
+             let row = this._node.r_dapai.clone()
+                                 .removeClass('selected')
+                                 .attr('data-dapai', i.m || i.p.slice(0,2));
+-            $('.p', row).empty().append(this._pai(i.p));
+-            if (i.m) $('.p', row).append($('<span>').text('カン'));
++            const kan = Majiang.AWS.decodeKan(i.m);
++            const tile = $('.p', row).empty();
++            if (kan) tile.append(this._mianzi(i.m));
++            else {
++                tile.append(this._pai(i.p));
++                if (i.m) tile.append($('<span>').text('カン'));
++            }
+             $('.xiangting', row).text(i.n_xiangting ? `${i.n_xiangting}向聴`
+                              : i.p.slice(-1) == '*' ? 'リーチ'
+                                                     : '聴牌');
+diff --git a/web/package.json b/web/package.json
+index 17cf4ec..2c975bd 100644
+--- a/web/package.json
++++ b/web/package.json
+@@ -28,6 +28,7 @@
+   "devDependencies": {
+     "pug-cli": "^1.0.0-alpha6",
+     "stylus": "^0.64.0",
++    "terser-webpack-plugin": "5.6.1",
+     "webpack-cli": "^5.1.4"
+   },
+   "dependencies": {
+diff --git a/web/src/css/analyzer.styl b/web/src/css/analyzer.styl
+--- a/web/src/css/analyzer.styl
++++ b/web/src/css/analyzer.styl
+@@ -16,8 +16,10 @@
+             img
+                 vertical-align: middle
+             .p
+-                span
++                > span:not(.mianzi)
+                     margin-left: 0.5em
++                .mianzi
++                    mianzi-size: 35px
+             .xiangting
+                 padding: 0 1em
+                 text-align: center
+diff --git a/web/src/html/inc/title.pug b/web/src/html/inc/title.pug
+index 4989cf4..16ee10e 100644
+--- a/web/src/html/inc/title.pug
++++ b/web/src/html/inc/title.pug
+@@ -4,7 +4,9 @@
+   if page == 'autoplay'
+     div 自動対戦
+   if page == 'netplay'
+-    div ネット対戦
++    div AWS麻雀 v2.0.1 · ネット対戦
++    p
++      a(href="https://kobalab.net/majiang/about.html") Satoshi Kobayashi 氏の電脳麻将を使用
+   .version ver. #{version}
+   .loading Loading data...
+   .start.hide(tabindex="0" role="button") START
+diff --git a/web/src/js/conf/rule.json b/web/src/js/conf/rule.json
+index 31bee9e..e677e53 100644
+--- a/web/src/js/conf/rule.json
++++ b/web/src/js/conf/rule.json
+@@ -1,4 +1,5 @@
+ {
++  "AWS麻雀 v2.0.1": { "awsMahjong": "2.0.1" },
+   "Mリーグルール": {"配給原点":25000,"順位点":["+30.0","+10.0","-10.0","-30.0"],"赤牌":{"m":1,"p":1,"s":1},"連風牌は2符":true,"クイタンあり":true,"喰い替え許可レベル":0,"場数":2,"途中流局あり":false,"流し満貫あり":false,"ノーテン宣言あり":true,"ノーテン罰あり":true,"最大同時和了数":1,"連荘方式":2,"トビ終了あり":false,"オーラス止めあり":false,"延長戦方式":0,"一発あり":true,"裏ドラあり":true,"カンドラあり":true,"カン裏あり":true,"カンドラ後乗せ":false,"ツモ番なしリーチあり":true,"リーチ後暗槓許可レベル":1,"ダブル役満あり":false,"役満の複合あり":true,"数え役満あり":false,"役満パオあり":true,"切り上げ満貫あり":true},
+   "Classicルール":{"配給原点":30000,"順位点":["+12.0","+4.0","-4.0","-12.0"],"赤牌":{"m":0,"p":0,"s":0},"連風牌は2符":false,"クイタンあり":true,"喰い替え許可レベル":2,"場数":2,"途中流局あり":false,"流し満貫あり":false,"ノーテン宣言あり":false,"ノーテン罰あり":false,"最大同時和了数":1,"連荘方式":1,"トビ終了あり":false,"オーラス止めあり":false,"延長戦方式":0,"一発あり":false,"裏ドラあり":false,"カンドラあり":false,"カン裏あり":false,"カンドラ後乗せ":false,"ツモ番なしリーチあり":true,"リーチ後暗槓許可レベル":0,"ダブル役満あり":false,"役満の複合あり":false,"数え役満あり":false,"役満パオあり":false,"切り上げ満貫あり":false}
+ }
+diff --git a/web/src/js/netplay.js b/web/src/js/netplay.js
+index 3380efe..42976d8 100644
+--- a/web/src/js/netplay.js
++++ b/web/src/js/netplay.js
+@@ -172,6 +172,7 @@ $(function(){
+     for (let key of Object.keys(preset)) {
+         $('select[name="rule"]').append($('<option>').val(key).text(key));
+     }
++    $('select[name=\"rule\"]').val('AWS麻雀 v2.0.1');
+     if (localStorage.getItem('Majiang.rule')) {
+         $('select[name="rule"]').append($('<option>')
+                                 .val('-').text('カスタムルール'));

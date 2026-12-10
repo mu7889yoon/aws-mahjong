@@ -1,0 +1,105 @@
+name: Game
+
+on:
+  pull_request:
+    branches: [main, codex/replace]
+    paths:
+      - '.gitmodules'
+      - 'game/**'
+      - '.github/workflows/game.yaml'
+      - 'site/.node-version'
+      - 'site/src/content/versions/v2.0.1/yaku.json'
+      - 'scripts/phase4-game-release.sh'
+      - 'scripts/phase4-static-release.sh'
+  push:
+    branches: [main, codex/replace]
+  workflow_dispatch:
+    inputs:
+      restore_previous:
+        description: Restore the previous game build and MicroVM image
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.event_name != 'push' || github.event.head_commit.message == 'Deploy Phase 4 game' || github.event.head_commit.message == 'Rollback Phase 4 game'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: game
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: site/.node-version
+          cache: npm
+          cache-dependency-path: game/package-lock.json
+      - run: npm run prepare:upstream
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Check room runtime and controller
+        run: |
+          node --check phase4/server.cjs
+          node --test phase4/cpu-seat.test.cjs
+          npm --prefix phase4/controller ci --omit=dev
+          node --check phase4/controller/rooms.cjs
+      - name: Package Phase 4 game
+        if: github.event_name != 'pull_request'
+        run: |
+          zip -qr phase4/image.zip package.json package-lock.json .build phase4/server.cjs phase4/cpu-seat.cjs \
+            -x '.build/*/node_modules/*' '.build/web/dist/*'
+          zip -jq phase4/image.zip phase4/Dockerfile
+          cd phase4/controller
+          zip -qr ../rooms.zip rooms.cjs node_modules
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: phase4-game
+          path: |
+            game/.build/web/dist/
+            game/phase4/image.zip
+            game/phase4/rooms.zip
+          include-hidden-files: true
+
+  deploy:
+    if: >-
+      (github.ref == 'refs/heads/codex/replace' || github.ref == 'refs/heads/main')
+      && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Deploy Phase 4 game' || github.event.head_commit.message == 'Rollback Phase 4 game')
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: phase4-game
+    concurrency:
+      group: phase4-game
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: phase4-game
+          path: game
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ap-northeast-1
+      - name: Publish game and MicroVM image
+        env:
+          RESTORE_PREVIOUS: ${{ inputs.restore_previous || github.event.head_commit.message == 'Rollback Phase 4 game' }}
+        run: bash scripts/phase4-game-release.sh "$RESTORE_PREVIOUS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: controller-artifact
+          path: controller-artifact.auto.tfvars.json
+          if-no-files-found: ignore
