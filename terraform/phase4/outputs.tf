@@ -2,8 +2,12 @@ output "validation_url" {
   value = local.public_origin
 }
 
+output "custom_urls" {
+  value = { for name in local.custom_hostnames : name => "https://${name}" }
+}
+
 locals {
-  public_origin = "https://${var.enable_custom_domains ? try(var.custom_domain.name, "") : aws_cloudfront_distribution.validation.domain_name}"
+  public_origin = "https://${aws_cloudfront_distribution.validation.domain_name}"
 
   release_deployment = {
     region                  = local.region

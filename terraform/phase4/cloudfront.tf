@@ -63,17 +63,19 @@ resource "aws_cloudfront_function" "site" {
   name    = "${local.name}-site"
   runtime = "cloudfront-js-2.0"
   publish = true
-  code    = file("${path.module}/site-routes.js")
+  code = templatefile("${path.module}/site-routes.js.tftpl", {
+    play_hostname  = local.play_hostname
+    rules_hostname = local.rules_hostname
+  })
 }
 
 resource "aws_cloudfront_distribution" "validation" {
-  enabled             = true
-  is_ipv6_enabled     = true
-  http_version        = "http2"
-  price_class         = "PriceClass_200"
-  comment             = "AWS Mahjong Phase 4 validation"
-  default_root_object = "portal/index.html"
-  aliases             = var.enable_custom_domains ? [try(var.custom_domain.name, "")] : []
+  enabled         = true
+  is_ipv6_enabled = true
+  http_version    = "http2"
+  price_class     = "PriceClass_200"
+  comment         = "AWS Mahjong Phase 4 validation"
+  aliases         = local.custom_hostnames
 
   origin {
     domain_name              = aws_s3_bucket.site.bucket_regional_domain_name
@@ -138,6 +140,14 @@ resource "aws_cloudfront_distribution" "validation" {
       cached_methods           = ["GET", "HEAD"]
       cache_policy_id          = data.aws_cloudfront_cache_policy.disabled.id
       origin_request_policy_id = aws_cloudfront_origin_request_policy.api.id
+
+      dynamic "function_association" {
+        for_each = ordered_cache_behavior.value == "/api/rooms" ? [1] : []
+        content {
+          event_type   = "viewer-request"
+          function_arn = aws_cloudfront_function.site.arn
+        }
+      }
     }
   }
 
@@ -155,19 +165,11 @@ resource "aws_cloudfront_distribution" "validation" {
     }
   }
 
-  lifecycle {
-    precondition {
-      condition     = !var.enable_custom_domains || var.custom_domain != null
-      error_message = "Provide custom_domain when enable_custom_domains is true."
-    }
-  }
-
   viewer_certificate {
     cloudfront_default_certificate = !var.enable_custom_domains
-    acm_certificate_arn            = var.enable_custom_domains ? try(var.custom_domain.certificate_arn, null) : null
+    acm_certificate_arn            = one(aws_acm_certificate_validation.phase5[*].certificate_arn)
     ssl_support_method             = var.enable_custom_domains ? "sni-only" : null
     minimum_protocol_version       = var.enable_custom_domains ? "TLSv1.2_2021" : "TLSv1"
-
   }
 }
 

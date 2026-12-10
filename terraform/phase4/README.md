@@ -2,6 +2,21 @@
 
 ポータル、対局フロント、ルールは1つのCloudFrontディストリビューションで配信します。ルールは `/rules/`、対局フロントの成果物は `/play/`、ポータルは `/` と招待URL `/r/{id}` で公開します。検証環境は `enable_custom_domains = false` で標準ドメインを使います。東京リージョンにリソースを作り、Lambda@Edgeはバージニア北部でバージョンを発行します。
 
+## Phase 5 のサブドメイン
+
+`play.builder-mahjong.click` は対局ポータルを表示し、`rule.builder-mahjong.click` は同じホストの `/rules/` にリダイレクトします。Phase 4 の CloudFront 標準 URL からも引き続き対局できます。ルートドメイン `builder-mahjong.click` は旧 CloudFront で稼働しており、別途移行します。
+
+ACM 証明書は配信アカウントのバージニア北部で作成します。Route 53 アカウント `927289246506` の既存のパブリックホストゾーンに検証用 CNAME と配信用の A・AAAA エイリアスを作成します。検証用 CNAME は ACM の自動更新にも使います。
+
+デプロイ済み環境では、通常の `AWS_PROFILE` に配信アカウントを指定します。以降のインフラ適用でも同じ設定を使うため、`terraform/phase4/phase5.auto.tfvars` に次を保存します。ここでは Route 53 側の CLI プロファイル名を `mahjong-dns` としています。
+
+```hcl
+enable_custom_domains = true
+route53_profile       = "mahjong-dns"
+```
+
+既存の state に対して plan を確認してから apply します。Terraform は ACM の発行と CloudFront のデプロイを待ってから配信用レコードを作成します。2つの HTTPS URL、対局の開始と WebSocket 接続を確認します。
+
 ## 初回の作成
 
 1. 対象のAWSプロファイルとアカウントを指定します。

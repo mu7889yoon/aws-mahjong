@@ -2,3 +2,4 @@
 /*.tfplan
 **/*.tfplan
 /controller-artifact.auto.tfvars.json
+/phase5.auto.tfvars
